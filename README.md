@@ -1,17 +1,35 @@
-# flutter_application_1
+# pas-foto-instan
 
-A new Flutter project.
+Project UAS Pemrograman Mobile Kelompok 6 — Aplikasi Pas Foto Instan berbasis Flutter, Google ML Kit Selfie Segmentation, dan REST API.
 
-## Getting Started
+## Struktur Modul Mobile
 
-This project is a starting point for a Flutter application.
+Proyek Flutter berada di folder `mobile/` dengan arsitektur MVC + GetX:
 
-A few resources to get you started if this is your first Flutter project:
+- `mobile/lib/app/models/`: model opsi warna (`red`, `blue`, `white`), hasil segmentasi, hasil pemrosesan JPG, dan exception.
+- `mobile/lib/app/services/`: `SelfieSegmentationService` (ML Kit `SegmenterMode.single`) dan `PhotoProcessingService` (alpha blending di isolate & ekspor JPG).
+- `mobile/lib/app/controllers/`: `PhotoProcessingController` (GetX).
+- `mobile/lib/app/bindings/`: `PhotoProcessingBinding`.
+- `mobile/lib/app/views/`: `PhotoTestView` (Developer Preview).
+- `mobile/lib/app/utils/`: `ImageUtils`.
+- `docs/ML-PHOTO-SERVICE.md`: dokumentasi teknis dan kontrak integrasi UI / REST API.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Cara Menjalankan
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Pastikan Flutter SDK, Android SDK (`compileSdk 36`, `minSdk 23`), dan Java 17/21 (Android Studio JBR) tersedia.
+
+```powershell
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+Untuk menguji segmentasi Google ML Kit secara langsung, hubungkan perangkat Android fisik (USB Debugging aktif) dan jalankan:
+
+```powershell
+cd mobile
+flutter devices
+flutter run
+```

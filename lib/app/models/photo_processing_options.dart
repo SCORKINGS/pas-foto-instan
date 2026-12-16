@@ -6,7 +6,7 @@ class PhotoProcessingOptions {
     this.backgroundColor = BackgroundColorOption.red,
     this.jpgQuality = 92,
     this.recommendedMinDimension = 256,
-    this.maxProcessingDimension = 2048,
+    this.maxProcessingDimension = 1280,
     this.applyEdgeSmoothing = true,
     this.removeBackground = true,
     this.targetWidth,

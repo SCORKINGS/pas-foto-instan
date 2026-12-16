@@ -88,7 +88,7 @@ class _TestBinding extends Bindings {
       permanent: true,
     );
     final settings = Get.put(
-      SettingsController(apiSyncService: api),
+      SettingsController(apiSyncService: api, enablePersistence: false),
       permanent: true,
     );
     final history = Get.put(

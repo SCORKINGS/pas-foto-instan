@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/constants/app_colors.dart';
 import '../data/models/passport_photo_model.dart';
@@ -21,7 +23,7 @@ enum HistoryFilter {
   final String label;
 }
 
-/// Manages real saved and REST API synced passport photos.
+/// Manages real saved (local-persisted) and REST API synced passport photos.
 class PhotoHistoryController extends GetxController {
   PhotoHistoryController({
     required this._apiSyncService,
@@ -40,8 +42,13 @@ class PhotoHistoryController extends GetxController {
   void onInit() {
     super.onInit();
     if (_autoLoadOnInit) {
-      refreshFromServer(silent: true);
+      _initHistory();
     }
+  }
+
+  Future<void> _initHistory() async {
+    await _loadLocalHistory();
+    await refreshFromServer(silent: true);
   }
 
   List<PassportPhotoModel> get recentPhotos => photos.take(5).toList();
@@ -64,6 +71,47 @@ class PhotoHistoryController extends GetxController {
 
   void setFilter(HistoryFilter filter) {
     activeFilter.value = filter;
+  }
+
+  Future<File?> _historyFile() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      return File('${dir.path}${Platform.pathSeparator}pas_foto_history.json');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadLocalHistory() async {
+    try {
+      final file = await _historyFile();
+      if (file == null || !await file.exists()) return;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return;
+      final loaded = decoded
+          .whereType<Map<String, dynamic>>()
+          .map(PassportPhotoModel.fromLocalJson)
+          .where(
+            (p) =>
+                (p.imagePath != null && File(p.imagePath!).existsSync()) ||
+                p.serverId != null,
+          )
+          .toList();
+      if (loaded.isNotEmpty) {
+        photos.assignAll(loaded);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistLocalHistory() async {
+    try {
+      final file = await _historyFile();
+      if (file == null) return;
+      await file.writeAsString(
+        jsonEncode(photos.map((p) => p.toLocalJson()).toList()),
+        flush: true,
+      );
+    } catch (_) {}
   }
 
   Future<void> refreshFromServer({bool silent = false}) async {
@@ -90,7 +138,9 @@ class PhotoHistoryController extends GetxController {
           .toList();
 
       photos.assignAll([...localOnly, ...mergedServer]);
+      await _persistLocalHistory();
     } on ApiException catch (e) {
+      // Preserve existing local/cached history when backend is unreachable.
       syncErrorMessage.value = e.message;
       if (!silent) {
         Get.snackbar(
@@ -117,6 +167,7 @@ class PhotoHistoryController extends GetxController {
       if (idx != -1) {
         photos[idx] = merged;
         photos.refresh();
+        await _persistLocalHistory();
       }
       return merged;
     } on ApiException catch (e) {
@@ -171,6 +222,8 @@ class PhotoHistoryController extends GetxController {
       photos.insert(0, effectivePhoto);
     }
 
+    await _persistLocalHistory();
+
     return (
       saved: effectivePhoto,
       syncedToServer: synced,
@@ -202,6 +255,8 @@ class PhotoHistoryController extends GetxController {
     }
 
     photos.removeWhere((item) => item.id == photo.id);
+    await _persistLocalHistory();
+
     if (photo.imagePath != null) {
       try {
         final localFile = File(photo.imagePath!);

@@ -222,6 +222,55 @@ class PassportPhotoModel {
     );
   }
 
+  Map<String, dynamic> toLocalJson() {
+    return <String, dynamic>{
+      'id': id,
+      'serverId': serverId,
+      'backgroundColor': backgroundColor.code,
+      'size': size.code,
+      'sourceType': sourceType.name,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': updatedAt?.toIso8601String(),
+      'brightness': brightness,
+      'zoomScale': zoomScale,
+      'backgroundRemoved': backgroundRemoved,
+      'imagePath': imagePath,
+      'photoUrl': photoUrl,
+      'fileName': fileName,
+      'width': width,
+      'height': height,
+      'fileSizeBytes': fileSizeBytes,
+      'notes': notes,
+    };
+  }
+
+  factory PassportPhotoModel.fromLocalJson(Map<String, dynamic> json) {
+    return PassportPhotoModel(
+      id: (json['id'] ?? '').toString(),
+      serverId: (json['serverId'] as num?)?.toInt(),
+      backgroundColor: PhotoBackgroundColor.fromCode(
+        json['backgroundColor'] as String?,
+      ),
+      size: PassportPhotoSize.fromCode(json['size'] as String?),
+      sourceType: json['sourceType'] == 'camera'
+          ? PhotoSourceType.camera
+          : PhotoSourceType.gallery,
+      createdAt:
+          DateTime.tryParse('${json['createdAt'] ?? ''}') ?? DateTime.now(),
+      updatedAt: DateTime.tryParse('${json['updatedAt'] ?? ''}'),
+      brightness: (json['brightness'] as num?)?.toDouble() ?? 0.0,
+      zoomScale: (json['zoomScale'] as num?)?.toDouble() ?? 1.0,
+      backgroundRemoved: (json['backgroundRemoved'] as bool?) ?? true,
+      imagePath: json['imagePath'] as String?,
+      photoUrl: json['photoUrl'] as String?,
+      fileName: json['fileName'] as String?,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt(),
+      notes: json['notes'] as String?,
+    );
+  }
+
   PassportPhotoModel copyWith({
     String? id,
     int? serverId,

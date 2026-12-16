@@ -189,8 +189,12 @@ class ImageUtils {
 
     final rgbBytes = rgbImage.getBytes(order: img.ChannelOrder.rgb);
 
+    // Always provide a clean upright baseline JPEG when EXIF rotated or resized,
+    // or when source bytes are non-JPEG/unrecognized by native InputImage.
+    final isJpegHeader =
+        rawBytes.length >= 2 && rawBytes[0] == 0xFF && rawBytes[1] == 0xD8;
     Uint8List? tempJpegBytes;
-    if (hasNonDefaultOrientation || wasResized) {
+    if (hasNonDefaultOrientation || wasResized || !isJpegHeader) {
       tempJpegBytes = Uint8List.fromList(img.encodeJpg(rgbImage, quality: 95));
     }
 
@@ -198,7 +202,7 @@ class ImageUtils {
       width: rgbImage.width,
       height: rgbImage.height,
       rgbBytes: rgbBytes,
-      wasOrientationBaked: hasNonDefaultOrientation,
+      wasOrientationBaked: hasNonDefaultOrientation || !isJpegHeader,
       wasResized: wasResized,
       tempJpegBytes: tempJpegBytes,
       warnings: warnings,

@@ -387,6 +387,27 @@ class ProfileView extends GetView<SettingsController> {
                         ),
                       ],
                     ),
+                    if (controller.isEmulatorDefaultUrl) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.softWarning,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: const Text(
+                          '10.0.2.2 hanya untuk Android Emulator. Untuk HP fisik, ketuk "Ubah" dan isi IPv4 LAN laptop (format: http://IP_LAPTOP:3000).',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -492,7 +513,7 @@ class ProfileView extends GetView<SettingsController> {
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.autoCloudSync.value,
-                      onChanged: (val) => controller.autoCloudSync.value = val,
+                      onChanged: controller.setAutoCloudSync,
                     ),
                   ],
                 ),

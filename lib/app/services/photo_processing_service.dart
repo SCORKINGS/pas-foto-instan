@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/photo_processing_exception.dart';
@@ -54,11 +54,22 @@ class DefaultPhotoProcessingService implements PhotoProcessingService {
   DefaultPhotoProcessingService({
     required this._segmentationService,
     OutputDirectoryResolver? outputDirectoryResolver,
+    OutputDirectoryResolver? tempDirectoryResolver,
   }) : _outputDirectoryResolver =
-           outputDirectoryResolver ?? _defaultOutputDirectory;
+           outputDirectoryResolver ?? _defaultOutputDirectory,
+       _tempDirectoryResolver = tempDirectoryResolver ?? _defaultTempDirectory;
 
   final SelfieSegmentationService _segmentationService;
   final OutputDirectoryResolver _outputDirectoryResolver;
+  final OutputDirectoryResolver _tempDirectoryResolver;
+
+  static Future<Directory> _defaultTempDirectory() async {
+    try {
+      return await getTemporaryDirectory();
+    } catch (_) {
+      return Directory.systemTemp;
+    }
+  }
 
   static Future<Directory> _defaultOutputDirectory() async {
     final appDocDir = await getApplicationDocumentsDirectory();
@@ -96,14 +107,23 @@ class DefaultPhotoProcessingService implements PhotoProcessingService {
       final File fileForMlKit;
       if (normalized.needsTempFileForMlKit &&
           normalized.tempJpegBytes != null) {
+        final tempDir = await _tempDirectoryResolver();
         final tempPath =
-            '${Directory.systemTemp.path}${Platform.pathSeparator}'
+            '${tempDir.path}${Platform.pathSeparator}'
             'mlkit_input_${DateTime.now().microsecondsSinceEpoch}.jpg';
         tempMlKitFile = await File(tempPath)
             .writeAsBytes(normalized.tempJpegBytes!, flush: true);
         fileForMlKit = tempMlKitFile;
+        debugPrint(
+          '[PhotoProcessing] Normalized temp JPG for ML Kit: '
+          '$tempPath (${normalized.width}x${normalized.height})',
+        );
       } else {
         fileForMlKit = inputFile;
+        debugPrint(
+          '[PhotoProcessing] Direct input for ML Kit: '
+          '${inputFile.path} (${normalized.width}x${normalized.height})',
+        );
       }
 
       final segmentation = await _segmentationService.segmentImageFile(

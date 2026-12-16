@@ -1,0 +1,7 @@
+-keep class com.google.mlkit.** { *; }
+-keep class com.google_mlkit_selfie_segmentation.** { *; }
+-keep class com.google_mlkit_commons.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_segmentation_bundled.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_mediapipe.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.internal.mlkit_vision_mediapipe.**

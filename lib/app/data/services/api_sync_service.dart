@@ -46,7 +46,9 @@ class HttpApiSyncService implements ApiSyncService {
        _client = client ?? http.Client();
 
   static const String defaultEmulatorBaseUrl = 'http://10.0.2.2:3000';
-  static const Duration _requestTimeout = Duration(seconds: 12);
+  static const Duration _healthTimeout = Duration(seconds: 4);
+  static const Duration _requestTimeout = Duration(seconds: 6);
+  static const Duration _uploadTimeout = Duration(seconds: 12);
 
   String _baseUrl;
   final http.Client _client;
@@ -75,7 +77,7 @@ class HttpApiSyncService implements ApiSyncService {
     try {
       final response = await _client
           .get(_apiUri('/health'))
-          .timeout(const Duration(seconds: 5));
+          .timeout(_healthTimeout);
       if (response.statusCode != 200) return false;
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       return body['success'] == true;
@@ -146,7 +148,7 @@ class HttpApiSyncService implements ApiSyncService {
         ),
       );
 
-      final streamed = await _client.send(request).timeout(_requestTimeout);
+      final streamed = await _client.send(request).timeout(_uploadTimeout);
       final response = await http.Response.fromStream(streamed);
       final data = _decodeEnvelope(response);
       if (data is! Map<String, dynamic>) {
@@ -189,7 +191,7 @@ class HttpApiSyncService implements ApiSyncService {
             contentType: MediaType('image', 'jpeg'),
           ),
         );
-        final streamed = await _client.send(request).timeout(_requestTimeout);
+        final streamed = await _client.send(request).timeout(_uploadTimeout);
         response = await http.Response.fromStream(streamed);
       } else {
         response = await _client
@@ -258,14 +260,15 @@ class HttpApiSyncService implements ApiSyncService {
   }
 
   ApiException _mapNetworkError(Object error) {
+    final hint = _baseUrl.contains('10.0.2.2')
+        ? ' (10.0.2.2 hanya untuk Android Emulator; untuk HP fisik gunakan IP LAN laptop di Profil)'
+        : '';
     if (error is TimeoutException) {
-      return ApiException(
-        'Koneksi ke server ($_baseUrl) habis waktu. Periksa apakah backend berjalan.',
-      );
+      return ApiException('Koneksi ke server ($_baseUrl) habis waktu$hint.');
     }
     if (error is SocketException || error is http.ClientException) {
       return ApiException(
-        'Tidak dapat terhubung ke server ($_baseUrl). Pastikan backend aktif dan alamat BASE_URL benar.',
+        'Tidak dapat terhubung ke server ($_baseUrl)$hint. Pastikan backend berjalan di port 3000 dan Firewall mengizinkan akses LAN.',
       );
     }
     return const ApiException('Terjadi gangguan saat menghubungi server API.');

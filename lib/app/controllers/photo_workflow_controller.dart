@@ -55,6 +55,7 @@ class PhotoWorkflowController extends GetxController {
   final RxBool isSaving = false.obs;
   final RxString processingStatus = ''.obs;
   final RxnString errorMessage = RxnString();
+  final RxnString errorDiagnosticDetails = RxnString();
   final RxList<String> warnings = <String>[].obs;
 
   final Rxn<PassportPhotoModel> generatedResult = Rxn<PassportPhotoModel>();
@@ -148,6 +149,7 @@ class PhotoWorkflowController extends GetxController {
     _cachedSegmentationFilePath = null;
     warnings.clear();
     errorMessage.value = null;
+    errorDiagnosticDetails.value = null;
 
     isProcessingMlKit.value = true;
     processingStatus.value =
@@ -168,6 +170,7 @@ class PhotoWorkflowController extends GetxController {
       }
     } on PhotoProcessingException catch (e) {
       errorMessage.value = e.message;
+      errorDiagnosticDetails.value = e.diagnosticDetails;
       Get.snackbar(
         'Gagal Memproses Foto',
         e.message,
@@ -177,9 +180,10 @@ class PhotoWorkflowController extends GetxController {
         margin: const EdgeInsets.all(16),
         borderRadius: 14,
       );
-    } catch (_) {
-      const msg = 'Terjadi kesalahan saat memproses segmentasi ML Kit.';
+    } catch (e, st) {
+      final msg = 'Terjadi kesalahan saat segmentasi ML Kit: $e';
       errorMessage.value = msg;
+      errorDiagnosticDetails.value = '$e\n$st';
       Get.snackbar(
         'Gagal Memproses Foto',
         msg,

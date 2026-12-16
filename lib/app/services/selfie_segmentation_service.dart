@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
 
@@ -40,16 +40,35 @@ class MlKitSelfieSegmentationService implements SelfieSegmentationService {
     if (_isClosed) {
       throw const PhotoProcessingException(
         code: PhotoProcessingErrorCode.segmentationFailed,
+        stage: 'init_segmenter',
         message:
             'Layanan segmentasi sudah ditutup dan tidak dapat digunakan lagi.',
       );
     }
 
+    var stage = 'prepare_input';
     PreparedMlKitInput? prepared;
+    var inputInfo = 'path=${imageFile.path}';
+
     try {
       if (skipOrientationNormalization &&
           sourceWidth != null &&
           sourceHeight != null) {
+        if (!await imageFile.exists()) {
+          throw PhotoProcessingException(
+            code: PhotoProcessingErrorCode.fileNotFound,
+            stage: stage,
+            message: 'File input ML Kit tidak ditemukan: ${imageFile.path}',
+          );
+        }
+        final fileLen = await imageFile.length();
+        if (fileLen == 0) {
+          throw PhotoProcessingException(
+            code: PhotoProcessingErrorCode.emptyFile,
+            stage: stage,
+            message: 'File input ML Kit kosong (0 byte): ${imageFile.path}',
+          );
+        }
         prepared = PreparedMlKitInput(
           file: imageFile,
           sourceWidth: sourceWidth,
@@ -60,23 +79,40 @@ class MlKitSelfieSegmentationService implements SelfieSegmentationService {
         prepared = await ImageUtils.prepareFileForMlKit(imageFile);
       }
 
-      final stopwatch = Stopwatch()..start();
+      final preparedLen = await prepared.file.length();
+      inputInfo =
+          'path=${prepared.file.path}, size=${preparedLen}B, '
+          'dim=${prepared.sourceWidth}x${prepared.sourceHeight}';
+      debugPrint('[MLKit][$stage] $inputInfo');
+
+      stage = 'create_input_image';
       final inputImage = InputImage.fromFilePath(prepared.file.path);
+
+      stage = 'mlkit_process_image';
+      final stopwatch = Stopwatch()..start();
       final SegmentationMask? mask = await _segmenter.processImage(inputImage);
       stopwatch.stop();
 
+      stage = 'validate_mask';
       if (mask == null || mask.width <= 0 || mask.height <= 0) {
-        throw const PhotoProcessingException(
+        debugPrint('[MLKit][$stage] mask null/invalid for $inputInfo');
+        throw PhotoProcessingException(
           code: PhotoProcessingErrorCode.segmentationFailed,
-          message: 'ML Kit gagal menghasilkan mask segmentasi untuk foto ini.',
+          stage: stage,
+          message:
+              'ML Kit mengembalikan mask kosong atau berdimensi tidak valid.',
+          diagnosticDetails: 'stage=$stage | $inputInfo | mask=$mask',
         );
       }
 
       final expectedLength = mask.width * mask.height;
       if (mask.confidences.length != expectedLength) {
-        throw const PhotoProcessingException(
+        throw PhotoProcessingException(
           code: PhotoProcessingErrorCode.maskMismatch,
-          message: 'Data confidence mask dari ML Kit tidak lengkap.',
+          stage: stage,
+          message:
+              'Panjang confidence mask (${mask.confidences.length}) tidak sesuai (${mask.width}x${mask.height}).',
+          diagnosticDetails: 'stage=$stage | $inputInfo',
         );
       }
 
@@ -90,10 +126,19 @@ class MlKitSelfieSegmentationService implements SelfieSegmentationService {
         }
       }
 
+      debugPrint(
+        '[MLKit][$stage] mask=${mask.width}x${mask.height}, '
+        'fgPixels=$foregroundPixels/$expectedLength, '
+        'duration=${stopwatch.elapsedMilliseconds}ms',
+      );
+
       if (foregroundPixels == 0) {
-        throw const PhotoProcessingException(
+        throw PhotoProcessingException(
           code: PhotoProcessingErrorCode.noSubjectDetected,
-          message: 'Subjek manusia tidak terdeteksi pada foto. Gunakan foto wajah/setengah badan yang jelas.',
+          stage: stage,
+          message: 'Subjek manusia tidak terdeteksi pada foto. Gunakan foto wajah atau setengah badan yang jelas.',
+          diagnosticDetails:
+              'stage=$stage | $inputInfo | mask=${mask.width}x${mask.height}, fgPixels=0',
         );
       }
 
@@ -108,16 +153,31 @@ class MlKitSelfieSegmentationService implements SelfieSegmentationService {
       );
     } on PhotoProcessingException {
       rethrow;
-    } on PlatformException catch (e) {
+    } on PlatformException catch (e, st) {
+      final details =
+          'stage=$stage | $inputInfo | type=PlatformException | '
+          'code=${e.code} | msg=${e.message} | details=${e.details}\n$st';
+      debugPrint('[MLKit][ERROR] $details');
+      final nativeReason = (e.message != null && e.message!.trim().isNotEmpty)
+          ? e.message!.trim()
+          : (e.details?.toString() ?? e.code);
       throw PhotoProcessingException(
         code: PhotoProcessingErrorCode.segmentationFailed,
-        message: 'Gagal menjalankan ML Kit Selfie Segmentation di perangkat.',
+        stage: stage,
+        message:
+            'Gagal menjalankan ML Kit Selfie Segmentation [$stage] (${e.code}): $nativeReason',
+        diagnosticDetails: details,
         cause: e,
       );
-    } catch (e) {
+    } catch (e, st) {
+      final details =
+          'stage=$stage | $inputInfo | type=${e.runtimeType} | error=$e\n$st';
+      debugPrint('[MLKit][ERROR] $details');
       throw PhotoProcessingException(
         code: PhotoProcessingErrorCode.unexpected,
-        message: 'Terjadi kesalahan saat memproses segmentasi foto.',
+        stage: stage,
+        message: 'Terjadi kesalahan saat segmentasi [$stage]: $e',
+        diagnosticDetails: details,
         cause: e,
       );
     } finally {

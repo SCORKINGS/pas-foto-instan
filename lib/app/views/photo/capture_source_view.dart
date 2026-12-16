@@ -22,6 +22,7 @@ class CaptureSourceView extends GetView<PhotoWorkflowController> {
         final isProcessing = controller.isProcessingMlKit.value;
         final selectedFile = controller.selectedInputFile.value;
         final error = controller.errorMessage.value;
+        final diagnostic = controller.errorDiagnosticDetails.value;
         final statusText = controller.processingStatus.value;
 
         return Stack(
@@ -154,12 +155,46 @@ class CaptureSourceView extends GetView<PhotoWorkflowController> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              error,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.ink,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  error,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                if (diagnostic != null &&
+                                    diagnostic.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    constraints: const BoxConstraints(
+                                      maxHeight: 110,
+                                    ),
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: SingleChildScrollView(
+                                      child: SelectableText(
+                                        diagnostic,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontFamily: 'monospace',
+                                          color: AppColors.slate,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],

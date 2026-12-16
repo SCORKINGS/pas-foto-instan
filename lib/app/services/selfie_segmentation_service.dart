@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../models/photo_processing_exception.dart';
 import '../models/segmentation_result.dart';
@@ -76,7 +77,16 @@ class MlKitSelfieSegmentationService implements SelfieSegmentationService {
           isTemporaryFile: false,
         );
       } else {
-        prepared = await ImageUtils.prepareFileForMlKit(imageFile);
+        Directory tempDir;
+        try {
+          tempDir = await getTemporaryDirectory();
+        } catch (_) {
+          tempDir = Directory.systemTemp;
+        }
+        prepared = await ImageUtils.prepareFileForMlKit(
+          imageFile,
+          tempDirectory: tempDir,
+        );
       }
 
       final preparedLen = await prepared.file.length();

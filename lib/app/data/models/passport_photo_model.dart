@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/background_color_option.dart';
 
-/// Standard Indonesian passport photo solid background colors.
+/// Studio solid colors and scenic vacation backdrops for Pas Foto Instan.
 enum PhotoBackgroundColor {
-  white(
-    code: 'white',
-    label: 'Putih',
-    subtitle: 'Paspor & Visa',
-    color: AppColors.photoWhite,
-    needsBorder: true,
-    engineOption: BackgroundColorOption.white,
+  red(
+    code: 'red',
+    label: 'Merah',
+    subtitle: 'CPNS & Ijazah',
+    color: AppColors.photoRed,
+    needsBorder: false,
+    engineOption: BackgroundColorOption.red,
   ),
   blue(
     code: 'blue',
@@ -21,13 +21,85 @@ enum PhotoBackgroundColor {
     needsBorder: false,
     engineOption: BackgroundColorOption.blue,
   ),
-  red(
-    code: 'red',
-    label: 'Merah',
-    subtitle: 'CPNS & Ijazah',
-    color: AppColors.photoRed,
+  white(
+    code: 'white',
+    label: 'Putih',
+    subtitle: 'Paspor & Visa',
+    color: AppColors.photoWhite,
+    needsBorder: true,
+    engineOption: BackgroundColorOption.white,
+  ),
+  navy(
+    code: 'navy',
+    label: 'Dongker',
+    subtitle: 'Formal & Korporat',
+    color: Color(0xFF1E2952),
     needsBorder: false,
-    engineOption: BackgroundColorOption.red,
+    engineOption: BackgroundColorOption.navy,
+  ),
+  sky(
+    code: 'sky',
+    label: 'Biru Muda',
+    subtitle: 'Studio Cerah',
+    color: Color(0xFF5CA9E6),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.sky,
+  ),
+  green(
+    code: 'green',
+    label: 'Hijau',
+    subtitle: 'Formal & Keagamaan',
+    color: Color(0xFF1B7F5C),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.green,
+  ),
+  yellow(
+    code: 'yellow',
+    label: 'Kuning',
+    subtitle: 'Kartu & Kreatif',
+    color: Color(0xFFF4B41A),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.yellow,
+  ),
+  gray(
+    code: 'gray',
+    label: 'Abu Studio',
+    subtitle: 'Netral Profesional',
+    color: Color(0xFF64748B),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.gray,
+  ),
+  beach(
+    code: 'beach',
+    label: 'Pantai',
+    subtitle: 'Pantai Tropis',
+    color: Color(0xFF38BDF8),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.beach,
+  ),
+  ocean(
+    code: 'ocean',
+    label: 'Lautan',
+    subtitle: 'Samudra Biru',
+    color: Color(0xFF0284C7),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.ocean,
+  ),
+  mountain(
+    code: 'mountain',
+    label: 'Pegunungan',
+    subtitle: 'Danau & Gunung',
+    color: Color(0xFF2E7D6B),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.mountain,
+  ),
+  sunset(
+    code: 'sunset',
+    label: 'Senja',
+    subtitle: 'Senja Liburan',
+    color: Color(0xFFEA580C),
+    needsBorder: false,
+    engineOption: BackgroundColorOption.sunset,
   );
 
   const PhotoBackgroundColor({
@@ -45,6 +117,15 @@ enum PhotoBackgroundColor {
   final Color color;
   final bool needsBorder;
   final BackgroundColorOption engineOption;
+
+  bool get isScenic => engineOption.isImageBackground;
+  String? get assetPath => engineOption.assetPath;
+
+  static List<PhotoBackgroundColor> get solidOptions =>
+      values.where((item) => !item.isScenic).toList(growable: false);
+
+  static List<PhotoBackgroundColor> get scenicOptions =>
+      values.where((item) => item.isScenic).toList(growable: false);
 
   static PhotoBackgroundColor fromCode(String? code) {
     final normalized = (code ?? '').trim().toLowerCase();
@@ -191,12 +272,22 @@ class PassportPhotoModel {
     final fileName = json['file_name'] as String?;
     String? resolvedUrl = json['photo_url'] as String?;
 
-    if (resolvedUrl != null && baseUrl != null && baseUrl.isNotEmpty) {
+    if (resolvedUrl != null &&
+        baseUrl != null &&
+        baseUrl.isNotEmpty &&
+        fileName != null &&
+        fileName.isNotEmpty) {
+      final normalizedBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+      final baseUri = Uri.tryParse(normalizedBase);
       final parsedUri = Uri.tryParse(resolvedUrl);
-      if (parsedUri != null &&
-          (parsedUri.host == 'localhost' || parsedUri.host == '127.0.0.1') &&
-          fileName != null) {
-        final normalizedBase = baseUrl.replaceAll(RegExp(r'/+$'), '');
+      final pointsToStorage =
+          parsedUri != null && parsedUri.path.contains('/storage/photos/');
+      final sameAuthority =
+          parsedUri != null &&
+          baseUri != null &&
+          parsedUri.scheme == baseUri.scheme &&
+          parsedUri.authority == baseUri.authority;
+      if (pointsToStorage && !sameAuthority) {
         resolvedUrl =
             '$normalizedBase/storage/photos/${Uri.encodeComponent(fileName)}';
       }

@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:path_provider/path_provider.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,6 +17,7 @@ import '../models/photo_processing_exception.dart';
 import '../models/photo_processing_options.dart';
 import '../models/processed_photo_result.dart';
 import '../models/segmentation_result.dart';
+import '../services/gallery_saver_service.dart';
 import '../services/photo_processing_service.dart';
 import 'photo_history_controller.dart';
 import 'settings_controller.dart';
@@ -25,12 +29,16 @@ class PhotoWorkflowController extends GetxController {
     this._historyController,
     this._settingsController, {
     required this._photoProcessingService,
+    GallerySaverService? gallerySaverService,
     ImagePicker? imagePicker,
-  }) : _imagePicker = imagePicker ?? ImagePicker();
+  }) : _gallerySaverService =
+           gallerySaverService ?? MethodChannelGallerySaverService(),
+       _imagePicker = imagePicker ?? ImagePicker();
 
   final PhotoHistoryController _historyController;
   final SettingsController _settingsController;
   final PhotoProcessingService _photoProcessingService;
+  final GallerySaverService _gallerySaverService;
   final ImagePicker _imagePicker;
 
   final RxnString editingPhotoId = RxnString();
@@ -85,6 +93,7 @@ class PhotoWorkflowController extends GetxController {
     _cachedSegmentation = null;
     _cachedSegmentationFilePath = null;
     errorMessage.value = null;
+    errorDiagnosticDetails.value = null;
     warnings.clear();
 
     selectedSize.value =
@@ -223,8 +232,14 @@ class PhotoWorkflowController extends GetxController {
             .get(Uri.parse(photo.photoUrl!))
             .timeout(const Duration(seconds: 10));
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+          Directory tempDir;
+          try {
+            tempDir = await getTemporaryDirectory();
+          } catch (_) {
+            tempDir = Directory.systemTemp;
+          }
           final tempFile = File(
-            '${Directory.systemTemp.path}${Platform.pathSeparator}'
+            '${tempDir.path}${Platform.pathSeparator}'
             'edit_${photo.id}_${DateTime.now().millisecondsSinceEpoch}.jpg',
           );
           await tempFile.writeAsBytes(response.bodyBytes, flush: true);
@@ -387,19 +402,36 @@ class PhotoWorkflowController extends GetxController {
     await Get.toNamed(AppRoutes.photoResult);
   }
 
-  /// Exports final JPG to app storage and uploads/updates via REST API.
-  Future<({bool savedLocally, bool syncedToServer})>
+  /// Exports final JPG to app storage, public Android Gallery ("Pas Foto"),
+  /// and uploads/updates via REST API.
+  Future<
+    ({
+      bool savedLocally,
+      bool savedToGallery,
+      String? galleryPath,
+      bool syncedToServer,
+    })
+  >
   saveResultToHistory() async {
     final processed = processedResult.value;
     final photo = generatedResult.value;
     if (processed == null || photo == null || isSaving.value) {
-      return (savedLocally: false, syncedToServer: false);
+      return (
+        savedLocally: false,
+        savedToGallery: false,
+        galleryPath: null,
+        syncedToServer: false,
+      );
     }
 
     isSaving.value = true;
     try {
       final exportedFile = await _photoProcessingService.exportJpg(
         result: processed,
+      );
+      final galleryResult = await _gallerySaverService.saveJpgToGallery(
+        exportedFile,
+        albumName: 'Pas Foto',
       );
       final updatedModel = photo.copyWith(
         imagePath: exportedFile.path,
@@ -419,14 +451,24 @@ class PhotoWorkflowController extends GetxController {
       editingPhotoId.value = outcome.saved.id;
       editingServerId.value = outcome.saved.serverId;
 
+      final galleryText = galleryResult.success
+          ? 'Tersimpan di Galeri (${galleryResult.displayPath ?? 'Pictures/Pas Foto'}).'
+          : (galleryResult.errorMessage ??
+                'Tersimpan lokal di penyimpanan aplikasi.');
+
       Get.snackbar(
+        galleryResult.success
+            ? (outcome.syncedToServer
+                  ? 'Tersimpan di Galeri & Server'
+                  : 'Tersimpan di Galeri HP')
+            : (outcome.syncedToServer
+                  ? 'Tersimpan & Terunggah ke Server'
+                  : 'Tersimpan di Perangkat'),
         outcome.syncedToServer
-            ? 'Tersimpan & Terunggah ke Server'
-            : 'Tersimpan di Perangkat',
-        outcome.syncedToServer
-            ? 'JPG (${processed.width}x${processed.height} px) disimpan dan masuk server API.'
-            : outcome.syncWarning ??
-                  'JPG disimpan lokal di perangkat (${exportedFile.path}).',
+            ? '$galleryText Juga terunggah ke server API.'
+            : (outcome.syncWarning != null
+                  ? '$galleryText ${outcome.syncWarning}'
+                  : galleryText),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.ink,
         colorText: AppColors.white,
@@ -434,7 +476,12 @@ class PhotoWorkflowController extends GetxController {
         borderRadius: 14,
       );
 
-      return (savedLocally: true, syncedToServer: outcome.syncedToServer);
+      return (
+        savedLocally: true,
+        savedToGallery: galleryResult.success,
+        galleryPath: galleryResult.displayPath,
+        syncedToServer: outcome.syncedToServer,
+      );
     } on PhotoProcessingException catch (e) {
       Get.snackbar(
         'Gagal Menyimpan JPG',
@@ -445,7 +492,12 @@ class PhotoWorkflowController extends GetxController {
         margin: const EdgeInsets.all(16),
         borderRadius: 14,
       );
-      return (savedLocally: false, syncedToServer: false);
+      return (
+        savedLocally: false,
+        savedToGallery: false,
+        galleryPath: null,
+        syncedToServer: false,
+      );
     } finally {
       isSaving.value = false;
     }

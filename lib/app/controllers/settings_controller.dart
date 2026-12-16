@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -33,6 +34,11 @@ class SettingsController extends GetxController {
   final RxnBool apiConnected = RxnBool();
   final RxnString lastApiCheckMessage = RxnString();
 
+  final Completer<void> _settingsLoadedCompleter = Completer<void>();
+
+  /// Completes once initial persisted settings (including BASE_URL) finish loading.
+  Future<void> get settingsLoaded => _settingsLoadedCompleter.future;
+
   bool get isEmulatorDefaultUrl => apiBaseUrl.value.contains('10.0.2.2');
 
   @override
@@ -40,6 +46,8 @@ class SettingsController extends GetxController {
     super.onInit();
     if (_enablePersistence) {
       _loadPersistedSettings();
+    } else if (!_settingsLoadedCompleter.isCompleted) {
+      _settingsLoadedCompleter.complete();
     }
   }
 
@@ -77,7 +85,36 @@ class SettingsController extends GetxController {
       if (data['jpgQuality'] is int) {
         jpgQuality.value = (data['jpgQuality'] as int).clamp(70, 100);
       }
-    } catch (_) {}
+      if (data['defaultPhotoSize'] is String) {
+        defaultPhotoSize.value = PassportPhotoSize.fromCode(
+          data['defaultPhotoSize'] as String,
+        );
+      }
+      if (data['defaultBgColor'] is String) {
+        defaultBgColor.value = PhotoBackgroundColor.fromCode(
+          data['defaultBgColor'] as String,
+        );
+      }
+      if (data['mlKitAutoSegment'] is bool) {
+        mlKitAutoSegment.value = data['mlKitAutoSegment'] as bool;
+      }
+      if (data['mlKitFaceGuide'] is bool) {
+        mlKitFaceGuide.value = data['mlKitFaceGuide'] as bool;
+      }
+      if (data['userName'] is String &&
+          (data['userName'] as String).trim().isNotEmpty) {
+        userName.value = (data['userName'] as String).trim();
+      }
+      if (data['userEmail'] is String &&
+          (data['userEmail'] as String).trim().isNotEmpty) {
+        userEmail.value = (data['userEmail'] as String).trim();
+      }
+    } catch (_) {
+    } finally {
+      if (!_settingsLoadedCompleter.isCompleted) {
+        _settingsLoadedCompleter.complete();
+      }
+    }
   }
 
   Future<void> _savePersistedSettings() async {
@@ -90,6 +127,12 @@ class SettingsController extends GetxController {
           'apiBaseUrl': apiBaseUrl.value,
           'autoCloudSync': autoCloudSync.value,
           'jpgQuality': jpgQuality.value,
+          'defaultPhotoSize': defaultPhotoSize.value.code,
+          'defaultBgColor': defaultBgColor.value.code,
+          'mlKitAutoSegment': mlKitAutoSegment.value,
+          'mlKitFaceGuide': mlKitFaceGuide.value,
+          'userName': userName.value,
+          'userEmail': userEmail.value,
         }),
         flush: true,
       );
@@ -98,10 +141,22 @@ class SettingsController extends GetxController {
 
   void setDefaultSize(PassportPhotoSize size) {
     defaultPhotoSize.value = size;
+    _savePersistedSettings();
   }
 
   void setDefaultBackground(PhotoBackgroundColor color) {
     defaultBgColor.value = color;
+    _savePersistedSettings();
+  }
+
+  void setMlKitAutoSegment(bool value) {
+    mlKitAutoSegment.value = value;
+    _savePersistedSettings();
+  }
+
+  void setMlKitFaceGuide(bool value) {
+    mlKitFaceGuide.value = value;
+    _savePersistedSettings();
   }
 
   void setJpgQuality(int quality) {
@@ -160,6 +215,7 @@ class SettingsController extends GetxController {
     if (newEmail.trim().isNotEmpty) {
       userEmail.value = newEmail.trim();
     }
+    _savePersistedSettings();
     Get.snackbar(
       'Profil Diperbarui',
       'Informasi profil lokal berhasil disimpan.',

@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'background_color_option.dart';
 
 /// Configuration options for photo segmentation, sizing, and background replacement.
 class PhotoProcessingOptions {
   const PhotoProcessingOptions({
     this.backgroundColor = BackgroundColorOption.red,
+    this.backgroundImageBytes,
     this.jpgQuality = 92,
     this.recommendedMinDimension = 256,
     this.maxProcessingDimension = 1280,
@@ -19,6 +22,7 @@ class PhotoProcessingOptions {
        assert(recommendedMinDimension >= 1);
 
   final BackgroundColorOption backgroundColor;
+  final Uint8List? backgroundImageBytes;
   final int jpgQuality;
 
   /// ML Kit recommended minimum width/height; smaller images trigger a warning
@@ -53,6 +57,7 @@ class PhotoProcessingOptions {
 
   PhotoProcessingOptions copyWith({
     BackgroundColorOption? backgroundColor,
+    Uint8List? backgroundImageBytes,
     int? jpgQuality,
     int? recommendedMinDimension,
     int? maxProcessingDimension,
@@ -67,6 +72,7 @@ class PhotoProcessingOptions {
   }) {
     return PhotoProcessingOptions(
       backgroundColor: backgroundColor ?? this.backgroundColor,
+      backgroundImageBytes: backgroundImageBytes ?? this.backgroundImageBytes,
       jpgQuality: jpgQuality ?? this.jpgQuality,
       recommendedMinDimension:
           recommendedMinDimension ?? this.recommendedMinDimension,

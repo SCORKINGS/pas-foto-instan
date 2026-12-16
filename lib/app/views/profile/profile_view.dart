@@ -293,6 +293,7 @@ class ProfileView extends GetView<SettingsController> {
                           avatar: Container(
                             width: 14,
                             height: 14,
+                            clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: bg.color,
                               shape: BoxShape.circle,
@@ -300,6 +301,9 @@ class ProfileView extends GetView<SettingsController> {
                                   ? Border.all(color: AppColors.slate)
                                   : null,
                             ),
+                            child: bg.assetPath != null
+                                ? Image.asset(bg.assetPath!, fit: BoxFit.cover)
+                                : null,
                           ),
                           label: Text(bg.label),
                           selected: selected,
@@ -466,8 +470,7 @@ class ProfileView extends GetView<SettingsController> {
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.mlKitAutoSegment.value,
-                      onChanged: (val) =>
-                          controller.mlKitAutoSegment.value = val,
+                      onChanged: controller.setMlKitAutoSegment,
                     ),
                     const Divider(),
                     SwitchListTile.adaptive(
@@ -490,7 +493,7 @@ class ProfileView extends GetView<SettingsController> {
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.mlKitFaceGuide.value,
-                      onChanged: (val) => controller.mlKitFaceGuide.value = val,
+                      onChanged: controller.setMlKitFaceGuide,
                     ),
                     const Divider(),
                     SwitchListTile.adaptive(

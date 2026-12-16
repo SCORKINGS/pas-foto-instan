@@ -210,7 +210,10 @@ class ImageUtils {
   }
 
   /// Ensures ML Kit receives an upright image file matching decoded coordinates.
-  static Future<PreparedMlKitInput> prepareFileForMlKit(File inputFile) async {
+  static Future<PreparedMlKitInput> prepareFileForMlKit(
+    File inputFile, {
+    Directory? tempDirectory,
+  }) async {
     validateExtensionIfPresent(inputFile.path);
     final rawBytes = await readValidatedFileBytes(inputFile);
     final normalized = decodeAndNormalizeBytes(
@@ -228,8 +231,9 @@ class ImageUtils {
       );
     }
 
+    final targetTempDir = tempDirectory ?? Directory.systemTemp;
     final tempPath =
-        '${Directory.systemTemp.path}${Platform.pathSeparator}'
+        '${targetTempDir.path}${Platform.pathSeparator}'
         'mlkit_norm_${DateTime.now().microsecondsSinceEpoch}.jpg';
     final tempFile = await File(tempPath)
         .writeAsBytes(normalized.tempJpegBytes!, flush: true);
@@ -253,6 +257,7 @@ class ImageUtils {
     required int maskWidth,
     required int maskHeight,
     required BackgroundColorOption backgroundColor,
+    Uint8List? backgroundImageBytes,
     required int jpgQuality,
     required bool applyEdgeSmoothing,
     bool removeBackground = true,
@@ -307,6 +312,11 @@ class ImageUtils {
         );
       }
 
+      final Uint8List? bgImageRgbBytes = _prepareBackgroundRgbBytes(
+        backgroundImageBytes: backgroundImageBytes,
+        targetWidth: imageWidth,
+        targetHeight: imageHeight,
+      );
       final bgR = backgroundColor.r.toDouble();
       final bgG = backgroundColor.g.toDouble();
       final bgB = backgroundColor.b.toDouble();
@@ -333,28 +343,44 @@ class ImageUtils {
             ? rgbBytes[offset + 2]
             : (rgbBytes[offset + 2] + brightnessOffset).clamp(0, 255);
 
+        final int targetBgR = bgImageRgbBytes != null
+            ? bgImageRgbBytes[offset]
+            : backgroundColor.r;
+        final int targetBgG = bgImageRgbBytes != null
+            ? bgImageRgbBytes[offset + 1]
+            : backgroundColor.g;
+        final int targetBgB = bgImageRgbBytes != null
+            ? bgImageRgbBytes[offset + 2]
+            : backgroundColor.b;
+
         if (alpha == 1.0) {
           outBytes[offset] = fgR;
           outBytes[offset + 1] = fgG;
           outBytes[offset + 2] = fgB;
         } else if (alpha == 0.0) {
-          outBytes[offset] = backgroundColor.r;
-          outBytes[offset + 1] = backgroundColor.g;
-          outBytes[offset + 2] = backgroundColor.b;
+          outBytes[offset] = targetBgR;
+          outBytes[offset + 1] = targetBgG;
+          outBytes[offset + 2] = targetBgB;
         } else {
           final invAlpha = 1.0 - alpha;
-          outBytes[offset] = (alpha * fgR + invAlpha * bgR).round().clamp(
-            0,
-            255,
-          );
-          outBytes[offset + 1] = (alpha * fgG + invAlpha * bgG).round().clamp(
-            0,
-            255,
-          );
-          outBytes[offset + 2] = (alpha * fgB + invAlpha * bgB).round().clamp(
-            0,
-            255,
-          );
+          final effectiveBgR = bgImageRgbBytes != null
+              ? targetBgR.toDouble()
+              : bgR;
+          final effectiveBgG = bgImageRgbBytes != null
+              ? targetBgG.toDouble()
+              : bgG;
+          final effectiveBgB = bgImageRgbBytes != null
+              ? targetBgB.toDouble()
+              : bgB;
+          outBytes[offset] = (alpha * fgR + invAlpha * effectiveBgR)
+              .round()
+              .clamp(0, 255);
+          outBytes[offset + 1] = (alpha * fgG + invAlpha * effectiveBgG)
+              .round()
+              .clamp(0, 255);
+          outBytes[offset + 2] = (alpha * fgB + invAlpha * effectiveBgB)
+              .round()
+              .clamp(0, 255);
         }
       }
     }
@@ -385,6 +411,34 @@ class ImageUtils {
       width: outputImage.width,
       height: outputImage.height,
     );
+  }
+
+  static Uint8List? _prepareBackgroundRgbBytes({
+    required Uint8List? backgroundImageBytes,
+    required int targetWidth,
+    required int targetHeight,
+  }) {
+    if (backgroundImageBytes == null || backgroundImageBytes.isEmpty) {
+      return null;
+    }
+    final decoded = img.decodeImage(backgroundImageBytes);
+    if (decoded == null) {
+      throw const PhotoProcessingException(
+        code: PhotoProcessingErrorCode.corruptImage,
+        message: 'Gambar latar belakang tidak dapat dibaca.',
+      );
+    }
+    final oriented = img.bakeOrientation(decoded);
+    final fitted = _cropAndResizeToPasFoto(
+      source: oriented,
+      targetWidth: targetWidth,
+      targetHeight: targetHeight,
+      zoomScale: 1.0,
+    );
+    final rgbBg = (fitted.numChannels == 3 && fitted.format == img.Format.uint8)
+        ? fitted
+        : fitted.convert(numChannels: 3, format: img.Format.uint8);
+    return rgbBg.getBytes(order: img.ChannelOrder.rgb);
   }
 
   static img.Image _cropAndResizeToPasFoto({

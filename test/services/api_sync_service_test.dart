@@ -152,4 +152,22 @@ void main() {
 
     await api.deletePhoto(7);
   });
+
+  test('fromApiJson rewrites stale 10.0.2.2 or old LAN host photo_url to active baseUrl', () {
+    final model = PassportPhotoModel.fromApiJson({
+      'id': 9,
+      'file_name': 'photo_9_lan.jpg',
+      'photo_url': 'http://10.0.2.2:3000/storage/photos/photo_9_lan.jpg',
+      'background_color': 'white',
+      'photo_size': '2x3',
+      'width': 236,
+      'height': 354,
+      'file_size': 1234,
+    }, baseUrl: 'http://10.195.230.26:3000');
+
+    expect(
+      model.photoUrl,
+      'http://10.195.230.26:3000/storage/photos/photo_9_lan.jpg',
+    );
+  });
 }

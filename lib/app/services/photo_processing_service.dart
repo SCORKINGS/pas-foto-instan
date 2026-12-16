@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/photo_processing_exception.dart';
@@ -198,6 +199,44 @@ class DefaultPhotoProcessingService implements PhotoProcessingService {
     }
   }
 
+  final Map<String, Uint8List> _assetBackgroundCache = <String, Uint8List>{};
+
+  Future<Uint8List?> _resolveBackgroundImageBytes(
+    PhotoProcessingOptions options,
+  ) async {
+    if (!options.removeBackground) return null;
+    if (options.backgroundImageBytes != null &&
+        options.backgroundImageBytes!.isNotEmpty) {
+      return options.backgroundImageBytes;
+    }
+    final assetPath = options.backgroundColor.assetPath;
+    if (assetPath == null || assetPath.isEmpty) {
+      return null;
+    }
+    final cached = _assetBackgroundCache[assetPath];
+    if (cached != null) return cached;
+
+    try {
+      final data = await rootBundle.load(assetPath);
+      final bytes = data.buffer.asUint8List();
+      _assetBackgroundCache[assetPath] = bytes;
+      return bytes;
+    } catch (e) {
+      final diskAsset = File(assetPath);
+      if (await diskAsset.exists()) {
+        final bytes = await diskAsset.readAsBytes();
+        _assetBackgroundCache[assetPath] = bytes;
+        return bytes;
+      }
+      throw PhotoProcessingException(
+        code: PhotoProcessingErrorCode.exportFailed,
+        message:
+            'Gagal memuat gambar latar belakang (${options.backgroundColor.label}).',
+        cause: e,
+      );
+    }
+  }
+
   @override
   Future<void> dispose() => _segmentationService.close();
 
@@ -232,6 +271,7 @@ class DefaultPhotoProcessingService implements PhotoProcessingService {
     final maskWidth = segmentation.maskWidth;
     final maskHeight = segmentation.maskHeight;
     final backgroundColor = options.backgroundColor;
+    final backgroundImageBytes = await _resolveBackgroundImageBytes(options);
     final jpgQuality = options.jpgQuality;
     final applyEdgeSmoothing = options.applyEdgeSmoothing;
     final removeBackground = options.removeBackground;
@@ -249,6 +289,7 @@ class DefaultPhotoProcessingService implements PhotoProcessingService {
         maskWidth: maskWidth,
         maskHeight: maskHeight,
         backgroundColor: backgroundColor,
+        backgroundImageBytes: backgroundImageBytes,
         jpgQuality: jpgQuality,
         applyEdgeSmoothing: applyEdgeSmoothing,
         removeBackground: removeBackground,

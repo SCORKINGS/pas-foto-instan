@@ -301,6 +301,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                                       padding: const EdgeInsets.only(right: 12),
                                       child: _ColorDotSwatch(
                                         color: bg.color,
+                                        assetPath: bg.assetPath,
                                         label: bg.label,
                                         selected: active,
                                         onTap: () => _controller
@@ -460,24 +461,26 @@ class _ColorDotSwatch extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.assetPath,
   });
 
   final Color color;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? assetPath;
 
   @override
   Widget build(BuildContext context) {
-    final isLight = color.computeLuminance() > 0.85;
+    final isLight = assetPath == null && color.computeLuminance() > 0.85;
     return GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 38,
+            height: 38,
             padding: const EdgeInsets.all(2.5),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -486,19 +489,33 @@ class _ColorDotSwatch extends StatelessWidget {
                 width: selected ? 2 : 1,
               ),
             ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                border: isLight ? Border.all(color: AppColors.slate) : null,
+            child: ClipOval(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: isLight ? Border.all(color: AppColors.slate) : null,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (assetPath != null)
+                      Image.asset(assetPath!, fit: BoxFit.cover),
+                    if (selected)
+                      Container(
+                        color: assetPath != null
+                            ? AppColors.ink.withValues(alpha: 0.32)
+                            : Colors.transparent,
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: isLight ? AppColors.purple : AppColors.white,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              child: selected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 16,
-                      color: isLight ? AppColors.purple : AppColors.white,
-                    )
-                  : null,
             ),
           ),
           const SizedBox(height: 3),

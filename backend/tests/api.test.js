@@ -162,7 +162,7 @@ test('4. validasi upload tidak valid', async () => {
 
   await request(app)
     .post(api('/photos'))
-    .field('background_color', 'green')
+    .field('background_color', 'magenta')
     .field('photo_size', '3x4')
     .attach('photo', good, { filename: 'a.jpg', contentType: 'image/jpeg' })
     .expect(422);

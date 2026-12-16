@@ -28,6 +28,8 @@ class _PhotoResultViewState extends State<PhotoResultView> {
 
   bool _showPrintSheet = false;
   bool _hasSaved = false;
+  bool _savedToGallery = false;
+  String? _galleryPath;
   bool _syncedToServer = false;
 
   Future<void> _handleSave() async {
@@ -35,6 +37,8 @@ class _PhotoResultViewState extends State<PhotoResultView> {
     if (mounted && outcome.savedLocally) {
       setState(() {
         _hasSaved = true;
+        _savedToGallery = outcome.savedToGallery;
+        _galleryPath = outcome.galleryPath;
         _syncedToServer = outcome.syncedToServer;
       });
     }
@@ -135,8 +139,12 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                               Expanded(
                                 child: Text(
                                   _syncedToServer
-                                      ? 'JPG tersimpan di perangkat dan berhasil diunggah ke server REST API.'
-                                      : 'JPG tersimpan lokal di perangkat. Sinkronisasi server tidak aktif atau offline.',
+                                      ? (_savedToGallery
+                                            ? 'JPG masuk Galeri (${_galleryPath ?? 'Pictures/Pas Foto'}) dan terunggah ke server REST API.'
+                                            : 'JPG tersimpan di perangkat dan berhasil diunggah ke server REST API.')
+                                      : (_savedToGallery
+                                            ? 'JPG masuk Galeri (${_galleryPath ?? 'Pictures/Pas Foto'}). Server API offline / belum terhubung.'
+                                            : 'JPG tersimpan lokal di perangkat. Sinkronisasi server tidak aktif atau offline.'),
                                   style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,

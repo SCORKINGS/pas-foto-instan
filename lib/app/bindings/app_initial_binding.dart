@@ -5,6 +5,7 @@ import '../controllers/photo_history_controller.dart';
 import '../controllers/photo_workflow_controller.dart';
 import '../controllers/settings_controller.dart';
 import '../data/services/api_sync_service.dart';
+import '../services/gallery_saver_service.dart';
 import '../services/photo_processing_service.dart';
 import '../services/selfie_segmentation_service.dart';
 
@@ -25,13 +26,20 @@ class AppInitialBinding extends Bindings {
       DefaultPhotoProcessingService(segmentationService: segmentationService),
       permanent: true,
     );
+    final gallerySaverService = Get.put<GallerySaverService>(
+      MethodChannelGallerySaverService(),
+      permanent: true,
+    );
 
     final settingsController = Get.put(
       SettingsController(apiSyncService: apiSyncService),
       permanent: true,
     );
     final historyController = Get.put(
-      PhotoHistoryController(apiSyncService: apiSyncService),
+      PhotoHistoryController(
+        apiSyncService: apiSyncService,
+        waitForSettingsReady: () => settingsController.settingsLoaded,
+      ),
       permanent: true,
     );
     Get.put(NavigationController(), permanent: true);
@@ -40,6 +48,7 @@ class AppInitialBinding extends Bindings {
         historyController,
         settingsController,
         photoProcessingService: photoProcessingService,
+        gallerySaverService: gallerySaverService,
       ),
       permanent: true,
     );

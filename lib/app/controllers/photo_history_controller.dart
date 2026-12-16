@@ -15,6 +15,8 @@ enum HistoryFilter {
   red(label: 'Merah'),
   blue(label: 'Biru'),
   white(label: 'Putih'),
+  otherColors(label: 'Warna Lain'),
+  scenic(label: 'Liburan'),
   size4x6(label: '4x6'),
   size3x4(label: '3x4'),
   size2x3(label: '2x3');
@@ -28,10 +30,12 @@ class PhotoHistoryController extends GetxController {
   PhotoHistoryController({
     required this._apiSyncService,
     this._autoLoadOnInit = true,
+    this._waitForSettingsReady,
   });
 
   final ApiSyncService _apiSyncService;
   final bool _autoLoadOnInit;
+  final Future<void> Function()? _waitForSettingsReady;
 
   final RxList<PassportPhotoModel> photos = <PassportPhotoModel>[].obs;
   final Rx<HistoryFilter> activeFilter = HistoryFilter.all.obs;
@@ -48,6 +52,7 @@ class PhotoHistoryController extends GetxController {
 
   Future<void> _initHistory() async {
     await _loadLocalHistory();
+    await _waitForSettingsReady?.call();
     await refreshFromServer(silent: true);
   }
 
@@ -62,6 +67,12 @@ class PhotoHistoryController extends GetxController {
           photo.backgroundColor == PhotoBackgroundColor.blue,
         HistoryFilter.white =>
           photo.backgroundColor == PhotoBackgroundColor.white,
+        HistoryFilter.otherColors =>
+          !photo.backgroundColor.isScenic &&
+              photo.backgroundColor != PhotoBackgroundColor.red &&
+              photo.backgroundColor != PhotoBackgroundColor.blue &&
+              photo.backgroundColor != PhotoBackgroundColor.white,
+        HistoryFilter.scenic => photo.backgroundColor.isScenic,
         HistoryFilter.size4x6 => photo.size == PassportPhotoSize.size4x6,
         HistoryFilter.size3x4 => photo.size == PassportPhotoSize.size3x4,
         HistoryFilter.size2x3 => photo.size == PassportPhotoSize.size2x3,

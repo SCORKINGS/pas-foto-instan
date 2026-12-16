@@ -173,7 +173,7 @@ void main() {
         );
       });
 
-      for (final bgOption in BackgroundColorOption.values) {
+      for (final bgOption in BackgroundColorOption.solidOptions) {
         final result = await service.processPhoto(
           inputFile: inputFile,
           options: PhotoProcessingOptions(
@@ -340,6 +340,66 @@ void main() {
           ),
         ),
       );
+    },
+  );
+
+  test(
+    '11. Composites custom scenic image background bytes with continuous alpha',
+    () async {
+      final inputFile = await _createSolidTestImage(
+        dir: tempDir,
+        name: 'subject_scenic.jpg',
+        width: 260,
+        height: 260,
+        r: 40,
+        g: 40,
+        b: 40,
+      );
+
+      final sceneImg = img.Image(width: 200, height: 300)
+        ..clear(img.ColorRgb8(20, 170, 210));
+      final sceneBytes = Uint8List.fromList(
+        img.encodeJpg(sceneImg, quality: 98),
+      );
+
+      final service = buildService((w, h) {
+        final mask = Float32List(w * h);
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            final inCenter = x >= 90 && x < 170 && y >= 90 && y < 170;
+            mask[y * w + x] = inCenter ? 1.0 : 0.0;
+          }
+        }
+        return SegmentationResult(
+          maskWidth: w,
+          maskHeight: h,
+          confidences: mask,
+          sourceWidth: w,
+          sourceHeight: h,
+        );
+      });
+
+      final result = await service.processPhoto(
+        inputFile: inputFile,
+        options: PhotoProcessingOptions(
+          backgroundColor: BackgroundColorOption.beach,
+          backgroundImageBytes: sceneBytes,
+          jpgQuality: 98,
+          outputDirectoryPath: tempDir.path,
+        ),
+      );
+
+      final decoded = img.decodeJpg(result.bytes)!;
+      final bgPixel = decoded.getPixel(15, 15);
+      final fgPixel = decoded.getPixel(130, 130);
+
+      expect(bgPixel.r.toInt(), closeTo(20, 12));
+      expect(bgPixel.g.toInt(), closeTo(170, 12));
+      expect(bgPixel.b.toInt(), closeTo(210, 12));
+
+      expect(fgPixel.r.toInt(), closeTo(40, 10));
+      expect(fgPixel.g.toInt(), closeTo(40, 10));
+      expect(fgPixel.b.toInt(), closeTo(40, 10));
     },
   );
 }

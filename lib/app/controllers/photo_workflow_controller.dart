@@ -1,261 +1,469 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+
 import '../core/constants/app_colors.dart';
 import '../core/routes/app_routes.dart';
 import '../data/models/passport_photo_model.dart';
-import '../data/services/ml_kit_photo_service.dart';
+import '../models/photo_processing_exception.dart';
+import '../models/photo_processing_options.dart';
+import '../models/processed_photo_result.dart';
+import '../models/segmentation_result.dart';
+import '../services/photo_processing_service.dart';
 import 'photo_history_controller.dart';
 import 'settings_controller.dart';
 
-/// Controls the self-service passport photo editing workflow:
-/// Capture/Gallery -> ML Kit Auto Cutout -> Photo Editor -> Background Picker -> Result & Save.
+/// Controls the real ML Kit pas foto workflow:
+/// Capture/Gallery -> ML Kit Selfie Segmentation -> Editor (cached mask) -> Export & API Sync.
 class PhotoWorkflowController extends GetxController {
   PhotoWorkflowController(
     this._historyController,
     this._settingsController, {
-    MlKitPhotoService? mlKitService,
-  }) : _mlKitService = mlKitService ?? MockMlKitPhotoService();
+    required this._photoProcessingService,
+    ImagePicker? imagePicker,
+  }) : _imagePicker = imagePicker ?? ImagePicker();
 
   final PhotoHistoryController _historyController;
   final SettingsController _settingsController;
-  final MlKitPhotoService _mlKitService;
+  final PhotoProcessingService _photoProcessingService;
+  final ImagePicker _imagePicker;
 
   final RxnString editingPhotoId = RxnString();
+  final RxnInt editingServerId = RxnInt();
 
   final Rx<PhotoSourceType> sourceType = PhotoSourceType.camera.obs;
-  final RxInt portraitPresetIndex = 0.obs;
+  final Rxn<File> selectedInputFile = Rxn<File>();
+  final Rxn<ProcessedPhotoResult> processedResult = Rxn<ProcessedPhotoResult>();
 
   final Rx<PassportPhotoSize> selectedSize = PassportPhotoSize.size3x4.obs;
-  final Rx<PhotoBackgroundMode> backgroundMode =
-      PhotoBackgroundMode.solidColor.obs;
   final Rx<PhotoBackgroundColor> selectedBackground =
-      PhotoBackgroundColor.white.obs;
-  final Rxn<Color> customSolidColor = Rxn<Color>();
-  final Rx<CustomBackgroundImage> selectedCustomImage =
-      CustomBackgroundImage.studioLight.obs;
+      PhotoBackgroundColor.red.obs;
 
   final RxDouble zoomScale = 1.0.obs;
   final RxDouble brightness = 0.0.obs;
-  final RxDouble edgeSoftness = 0.25.obs;
-  final RxBool autoCentered = true.obs;
   final RxBool backgroundRemoved = true.obs;
   final RxBool showHeadGuide = true.obs;
   final RxBool compareOriginal = false.obs;
 
   final RxBool isProcessingMlKit = false.obs;
+  final RxBool isReapplyingEdit = false.obs;
   final RxBool isSaving = false.obs;
-  final Rxn<MlKitPhotoAnalysisResult> lastAnalysis =
-      Rxn<MlKitPhotoAnalysisResult>();
+  final RxString processingStatus = ''.obs;
+  final RxnString errorMessage = RxnString();
+  final RxList<String> warnings = <String>[].obs;
+
   final Rxn<PassportPhotoModel> generatedResult = Rxn<PassportPhotoModel>();
 
-  /// Effective solid color shown in editor & result when [backgroundMode] is solidColor.
-  Color get effectiveSolidColor =>
-      customSolidColor.value ?? selectedBackground.value.color;
+  SegmentationResult? _cachedSegmentation;
+  String? _cachedSegmentationFilePath;
+  Timer? _recompositeDebounce;
+  int _recompositeRevision = 0;
 
-  /// Human-readable active background name.
   String get activeBackgroundLabel {
     if (!backgroundRemoved.value || compareOriginal.value) {
       return 'Latar Asli';
     }
-    if (backgroundMode.value == PhotoBackgroundMode.customImage) {
-      return selectedCustomImage.value.label;
-    }
-    if (customSolidColor.value != null) {
-      final argb = customSolidColor.value!.toARGB32();
-      if (argb == AppColors.photoWhite.toARGB32()) return 'Putih';
-      if (argb == AppColors.photoBlue.toARGB32()) return 'Biru';
-      if (argb == AppColors.photoRed.toARGB32()) return 'Merah';
-      return 'Warna Kustom';
-    }
     return selectedBackground.value.label;
   }
 
-  /// Starts a fresh self-service photo editing session using user preferences.
-  void startNewSession() {
+  void startNewSession({
+    PassportPhotoSize? presetSize,
+    PhotoBackgroundColor? presetBackground,
+  }) {
+    _recompositeDebounce?.cancel();
     editingPhotoId.value = null;
+    editingServerId.value = null;
     generatedResult.value = null;
-    selectedSize.value = _settingsController.defaultPhotoSize.value;
-    backgroundMode.value = _settingsController.defaultBgMode.value;
-    selectedBackground.value = _settingsController.defaultBgColor.value;
-    customSolidColor.value = null;
-    selectedCustomImage.value = _settingsController.defaultCustomImage.value;
-    autoCentered.value = _settingsController.mlKitFaceGuide.value;
+    selectedInputFile.value = null;
+    processedResult.value = null;
+    _cachedSegmentation = null;
+    _cachedSegmentationFilePath = null;
+    errorMessage.value = null;
+    warnings.clear();
+
+    selectedSize.value =
+        presetSize ?? _settingsController.defaultPhotoSize.value;
+    selectedBackground.value =
+        presetBackground ?? _settingsController.defaultBgColor.value;
     backgroundRemoved.value = _settingsController.mlKitAutoSegment.value;
+    showHeadGuide.value = _settingsController.mlKitFaceGuide.value;
     zoomScale.value = 1.0;
     brightness.value = 0.0;
-    edgeSoftness.value = 0.25;
-    showHeadGuide.value = true;
     compareOriginal.value = false;
-    lastAnalysis.value = null;
   }
 
-  /// Launches editor immediately from a Home quick preset.
   Future<void> startFromQuickPreset({
     required PassportPhotoSize size,
-    required PhotoBackgroundMode mode,
-    PhotoBackgroundColor solidColor = PhotoBackgroundColor.white,
-    CustomBackgroundImage customImage = CustomBackgroundImage.studioLight,
-    int presetIndex = 0,
+    required PhotoBackgroundColor background,
   }) async {
-    startNewSession();
-    selectedSize.value = size;
-    backgroundMode.value = mode;
-    selectedBackground.value = solidColor;
-    selectedCustomImage.value = customImage;
-    portraitPresetIndex.value = presetIndex;
-
-    lastAnalysis.value = const MlKitPhotoAnalysisResult(
-      faceDetected: true,
-      isCentered: true,
-      isLightingAdequate: true,
-      backgroundSegmented: true,
-      confidenceScore: 0.97,
-      summaryMessage: 'Latar dihapus otomatis oleh ML Kit.',
-    );
-    Get.toNamed(AppRoutes.photoEditor);
+    startNewSession(presetSize: size, presetBackground: background);
+    await Get.toNamed(AppRoutes.captureSource);
   }
 
-  /// Opens an existing saved photo from History inside the Photo Editor.
-  void loadExistingPhotoForEdit(PassportPhotoModel photo) {
-    editingPhotoId.value = photo.id;
-    sourceType.value = photo.sourceType;
-    portraitPresetIndex.value = photo.portraitPresetIndex;
-    selectedSize.value = photo.size;
-    backgroundMode.value = photo.backgroundMode;
-    selectedBackground.value = photo.backgroundColor;
-    customSolidColor.value =
-        photo.customColorHex != null ? Color(photo.customColorHex!) : null;
-    selectedCustomImage.value =
-        photo.customBackgroundImage ?? CustomBackgroundImage.studioLight;
-    zoomScale.value = photo.zoomScale;
-    brightness.value = photo.brightness;
-    edgeSoftness.value = photo.edgeSoftness;
-    autoCentered.value = photo.autoCentered;
-    backgroundRemoved.value = photo.backgroundRemoved;
-    compareOriginal.value = false;
-    generatedResult.value = photo;
-    lastAnalysis.value = const MlKitPhotoAnalysisResult(
-      faceDetected: true,
-      isCentered: true,
-      isLightingAdequate: true,
-      backgroundSegmented: true,
-      confidenceScore: 0.98,
-      summaryMessage: 'Siap diedit ulang.',
-    );
-  }
+  /// Picks a real photo via camera or gallery, runs ML Kit segmentation,
+  /// caches the mask, and opens the Editor on success.
+  Future<void> pickAndSegmentFromSource(PhotoSourceType source) async {
+    if (isProcessingMlKit.value) return;
 
-  Future<void> proceedToEditor({
-    required PhotoSourceType source,
-    required int presetIndex,
-  }) async {
+    errorMessage.value = null;
     sourceType.value = source;
-    portraitPresetIndex.value = presetIndex;
+
+    XFile? picked;
+    try {
+      picked = await _imagePicker.pickImage(
+        source: source == PhotoSourceType.camera
+            ? ImageSource.camera
+            : ImageSource.gallery,
+      );
+    } on PlatformException catch (e) {
+      errorMessage.value = e.message?.isNotEmpty == true
+          ? 'Akses kamera/galeri gagal: ${e.message}'
+          : 'Izin kamera atau galeri ditolak perangkat.';
+      return;
+    } catch (_) {
+      errorMessage.value = 'Gagal memilih foto dari perangkat.';
+      return;
+    }
+
+    if (picked == null) {
+      return;
+    }
+
+    final inputFile = File(picked.path);
+    await _runInitialSegmentation(inputFile, navigateToEditor: true);
+  }
+
+  Future<void> _runInitialSegmentation(
+    File inputFile, {
+    required bool navigateToEditor,
+  }) async {
+    selectedInputFile.value = inputFile;
+    processedResult.value = null;
+    _cachedSegmentation = null;
+    _cachedSegmentationFilePath = null;
+    warnings.clear();
+    errorMessage.value = null;
+
     isProcessingMlKit.value = true;
+    processingStatus.value =
+        'Memproses segmentasi Google ML Kit & menyusun pas foto...';
 
     try {
-      final result = await _mlKitService.analyzeAndSegment(
-        sourceType: source,
-        portraitPresetIndex: presetIndex,
+      final bundle = await _photoProcessingService.processPhotoWithMask(
+        inputFile: inputFile,
+        options: _buildCurrentOptions(),
       );
-      lastAnalysis.value = result;
-      Get.toNamed(AppRoutes.photoEditor);
+      _cachedSegmentation = bundle.segmentation;
+      _cachedSegmentationFilePath = inputFile.path;
+      processedResult.value = bundle.result;
+      warnings.assignAll(bundle.result.warnings);
+
+      if (navigateToEditor) {
+        await Get.toNamed(AppRoutes.photoEditor);
+      }
+    } on PhotoProcessingException catch (e) {
+      errorMessage.value = e.message;
+      Get.snackbar(
+        'Gagal Memproses Foto',
+        e.message,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+    } catch (_) {
+      const msg = 'Terjadi kesalahan saat memproses segmentasi ML Kit.';
+      errorMessage.value = msg;
+      Get.snackbar(
+        'Gagal Memproses Foto',
+        msg,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
     } finally {
       isProcessingMlKit.value = false;
+      processingStatus.value = '';
     }
   }
 
+  /// Opens an existing saved/server photo in Editor. If local file exists,
+  /// segments it for real re-editing; otherwise downloads from server URL first.
+  Future<void> loadExistingPhotoForEdit(PassportPhotoModel photo) async {
+    startNewSession(
+      presetSize: photo.size,
+      presetBackground: photo.backgroundColor,
+    );
+    editingPhotoId.value = photo.id;
+    editingServerId.value = photo.serverId;
+    sourceType.value = photo.sourceType;
+    zoomScale.value = photo.zoomScale;
+    brightness.value = photo.brightness;
+    backgroundRemoved.value = photo.backgroundRemoved;
+    generatedResult.value = photo;
+
+    File? editableFile;
+    if (photo.imagePath != null && await File(photo.imagePath!).exists()) {
+      editableFile = File(photo.imagePath!);
+    } else if (photo.photoUrl != null) {
+      try {
+        final response = await http
+            .get(Uri.parse(photo.photoUrl!))
+            .timeout(const Duration(seconds: 10));
+        if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+          final tempFile = File(
+            '${Directory.systemTemp.path}${Platform.pathSeparator}'
+            'edit_${photo.id}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          );
+          await tempFile.writeAsBytes(response.bodyBytes, flush: true);
+          editableFile = tempFile;
+        }
+      } catch (_) {}
+    }
+
+    if (editableFile == null) {
+      Get.snackbar(
+        'Foto Tidak Tersedia',
+        'File lokal tidak ditemukan dan gagal mengunduh dari server.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+      return;
+    }
+
+    await _runInitialSegmentation(editableFile, navigateToEditor: true);
+  }
+
   void selectPresetSolidColor(PhotoBackgroundColor color) {
-    backgroundMode.value = PhotoBackgroundMode.solidColor;
     selectedBackground.value = color;
-    customSolidColor.value = null;
     backgroundRemoved.value = true;
     compareOriginal.value = false;
-  }
-
-  void selectCustomSolidColor(Color color) {
-    backgroundMode.value = PhotoBackgroundMode.solidColor;
-    customSolidColor.value = color;
-    backgroundRemoved.value = true;
-    compareOriginal.value = false;
-  }
-
-  void selectCustomBackgroundImage(CustomBackgroundImage template) {
-    backgroundMode.value = PhotoBackgroundMode.customImage;
-    selectedCustomImage.value = template;
-    backgroundRemoved.value = true;
-    compareOriginal.value = false;
+    _scheduleRecomposite(immediate: true);
   }
 
   void setPhotoSize(PassportPhotoSize size) {
+    if (selectedSize.value == size) return;
     selectedSize.value = size;
+    _scheduleRecomposite(immediate: true);
   }
 
   void setZoomScale(double value) {
-    zoomScale.value = value.clamp(0.85, 1.35);
+    zoomScale.value = value.clamp(1.0, 1.35);
+    _scheduleRecomposite();
   }
 
   void setBrightness(double value) {
     brightness.value = value.clamp(-0.25, 0.25);
+    _scheduleRecomposite();
   }
 
-  void setEdgeSoftness(double value) {
-    edgeSoftness.value = value.clamp(0.0, 1.0);
+  void setBackgroundRemoved(bool value) {
+    backgroundRemoved.value = value;
+    _scheduleRecomposite(immediate: true);
   }
 
   void resetEditorAdjustments() {
     zoomScale.value = 1.0;
     brightness.value = 0.0;
-    edgeSoftness.value = 0.25;
-    autoCentered.value = true;
     backgroundRemoved.value = true;
     compareOriginal.value = false;
+    _scheduleRecomposite(immediate: true);
   }
 
-  void generatePreviewResult() {
+  void _scheduleRecomposite({bool immediate = false}) {
+    _recompositeDebounce?.cancel();
+    if (immediate) {
+      _recompositeWithCachedMask();
+      return;
+    }
+    _recompositeDebounce = Timer(
+      const Duration(milliseconds: 120),
+      _recompositeWithCachedMask,
+    );
+  }
+
+  Future<void> _recompositeWithCachedMask() async {
+    final inputFile = selectedInputFile.value;
+    final mask = _cachedSegmentation;
+    if (inputFile == null ||
+        mask == null ||
+        _cachedSegmentationFilePath != inputFile.path) {
+      return;
+    }
+
+    final revision = ++_recompositeRevision;
+    isReapplyingEdit.value = true;
+    errorMessage.value = null;
+
+    try {
+      final result = await _photoProcessingService.reprocessWithMask(
+        inputFile: inputFile,
+        segmentation: mask,
+        options: _buildCurrentOptions(),
+      );
+      if (revision != _recompositeRevision) return;
+      processedResult.value = result;
+      warnings.assignAll(result.warnings);
+    } on PhotoProcessingException catch (e) {
+      if (revision == _recompositeRevision) {
+        errorMessage.value = e.message;
+      }
+    } finally {
+      if (revision == _recompositeRevision) {
+        isReapplyingEdit.value = false;
+      }
+    }
+  }
+
+  Future<void> generatePreviewResult() async {
+    if (selectedInputFile.value == null) {
+      Get.snackbar(
+        'Belum Ada Foto',
+        'Pilih atau ambil foto terlebih dahulu.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+      return;
+    }
+
+    _recompositeDebounce?.cancel();
+    if (_cachedSegmentation != null) {
+      await _recompositeWithCachedMask();
+    }
+
+    final processed = processedResult.value;
+    if (processed == null) {
+      Get.snackbar(
+        'Hasil Belum Siap',
+        'Tunggu proses segmentasi selesai sebelum melanjutkan.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+      return;
+    }
+
     generatedResult.value = PassportPhotoModel(
-      id: editingPhotoId.value ?? 'pho-${DateTime.now().millisecondsSinceEpoch}',
-      applicantId: 'self-user',
+      id:
+          editingPhotoId.value ??
+          'pho-${DateTime.now().millisecondsSinceEpoch}',
+      serverId: editingServerId.value,
       backgroundColor: selectedBackground.value,
       size: selectedSize.value,
       sourceType: sourceType.value,
-      portraitPresetIndex: portraitPresetIndex.value,
       createdAt: DateTime.now(),
       brightness: brightness.value,
       zoomScale: zoomScale.value,
-      autoCentered: autoCentered.value,
       backgroundRemoved: backgroundRemoved.value,
-      backgroundMode: backgroundMode.value,
-      customColorHex: customSolidColor.value?.toARGB32(),
-      customBackgroundImage:
-          backgroundMode.value == PhotoBackgroundMode.customImage
-              ? selectedCustomImage.value
-              : null,
-      edgeSoftness: edgeSoftness.value,
-      notes: 'Ukuran ${selectedSize.value.label} • $activeBackgroundLabel',
+      imagePath: processed.outputFile.path,
+      fileName: processed.fileName,
+      width: processed.width,
+      height: processed.height,
+      fileSizeBytes: processed.fileSizeBytes,
+      notes:
+          '${selectedSize.value.label} (${processed.width}x${processed.height} px) • $activeBackgroundLabel',
     );
 
-    Get.toNamed(AppRoutes.photoResult);
+    await Get.toNamed(AppRoutes.photoResult);
   }
 
-  Future<void> saveResultToHistory() async {
+  /// Exports final JPG to app storage and uploads/updates via REST API.
+  Future<({bool savedLocally, bool syncedToServer})>
+  saveResultToHistory() async {
+    final processed = processedResult.value;
     final photo = generatedResult.value;
-    if (photo == null) return;
+    if (processed == null || photo == null || isSaving.value) {
+      return (savedLocally: false, syncedToServer: false);
+    }
 
     isSaving.value = true;
     try {
-      await _historyController.savePhoto(photo);
-      editingPhotoId.value = photo.id;
+      final exportedFile = await _photoProcessingService.exportJpg(
+        result: processed,
+      );
+      final updatedModel = photo.copyWith(
+        imagePath: exportedFile.path,
+        fileName: exportedFile.uri.pathSegments.last,
+        width: processed.width,
+        height: processed.height,
+        fileSizeBytes: processed.fileSizeBytes,
+      );
+
+      final outcome = await _historyController.savePhoto(
+        updatedModel,
+        jpgFile: exportedFile,
+        uploadToServer: _settingsController.autoCloudSync.value,
+      );
+
+      generatedResult.value = outcome.saved;
+      editingPhotoId.value = outcome.saved.id;
+      editingServerId.value = outcome.saved.serverId;
+
       Get.snackbar(
-        'Pas Foto Tersimpan',
-        'Disimpan ke perangkat & riwayat (${photo.size.label} • $activeBackgroundLabel).',
+        outcome.syncedToServer
+            ? 'Tersimpan & Terunggah ke Server'
+            : 'Tersimpan di Perangkat',
+        outcome.syncedToServer
+            ? 'JPG (${processed.width}x${processed.height} px) disimpan dan masuk server API.'
+            : outcome.syncWarning ??
+                  'JPG disimpan lokal di perangkat (${exportedFile.path}).',
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColors.ink,
         colorText: AppColors.white,
         margin: const EdgeInsets.all(16),
         borderRadius: 14,
       );
+
+      return (savedLocally: true, syncedToServer: outcome.syncedToServer);
+    } on PhotoProcessingException catch (e) {
+      Get.snackbar(
+        'Gagal Menyimpan JPG',
+        e.message,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+      return (savedLocally: false, syncedToServer: false);
     } finally {
       isSaving.value = false;
     }
+  }
+
+  PhotoProcessingOptions _buildCurrentOptions() {
+    final size = selectedSize.value;
+    return PhotoProcessingOptions(
+      backgroundColor: selectedBackground.value.engineOption,
+      jpgQuality: _settingsController.jpgQuality.value,
+      removeBackground: backgroundRemoved.value,
+      targetWidth: size.targetWidth,
+      targetHeight: size.targetHeight,
+      zoomScale: zoomScale.value,
+      brightness: brightness.value,
+    );
+  }
+
+  @override
+  void onClose() {
+    _recompositeDebounce?.cancel();
+    _photoProcessingService.dispose();
+    super.onClose();
   }
 }

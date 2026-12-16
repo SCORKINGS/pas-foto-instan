@@ -1,47 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../../controllers/photo_workflow_controller.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/passport_photo_model.dart';
 import '../../widgets/gradient_button.dart';
 import '../../widgets/photo_spec_badge.dart';
-import '../../widgets/portrait_vector_preview.dart';
+import '../../widgets/real_photo_preview.dart';
 import '../../widgets/secondary_button.dart';
 
 /// Screen 2: Camera & Gallery self-service capture/selection screen.
-class CaptureSourceView extends StatefulWidget {
+class CaptureSourceView extends GetView<PhotoWorkflowController> {
   const CaptureSourceView({super.key});
-
-  @override
-  State<CaptureSourceView> createState() => _CaptureSourceViewState();
-}
-
-class _CaptureSourceViewState extends State<CaptureSourceView> {
-  final _photoController = Get.find<PhotoWorkflowController>();
-  int _selectedPreset = 0;
-
-  static const _presetNames = <String>[
-    'Potret 1',
-    'Potret 2',
-    'Hijab',
-    'Jas Formal',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedPreset = _photoController.portraitPresetIndex.value;
-  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: AppBar(
-        title: const Text('Ambil atau Pilih Foto'),
-      ),
+      appBar: AppBar(title: const Text('Ambil atau Pilih Foto')),
       body: Obx(() {
-        final isProcessing = _photoController.isProcessingMlKit.value;
+        final isProcessing = controller.isProcessingMlKit.value;
+        final selectedFile = controller.selectedInputFile.value;
+        final error = controller.errorMessage.value;
+        final statusText = controller.processingStatus.value;
 
         return Stack(
           children: [
@@ -50,14 +31,12 @@ class _CaptureSourceViewState extends State<CaptureSourceView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // Minimal ML Kit Auto-Cutout Pill
-                  const PhotoSpecBadge(
-                    label: 'Hapus Latar Otomatis Siap (Google ML Kit)',
-                    icon: Icons.auto_awesome_rounded,
+                  PhotoSpecBadge(
+                    label:
+                        'Google ML Kit Selfie Segmentation (${controller.selectedSize.value.label} • ${controller.selectedBackground.value.label})',
+                    icon: Icons.auto_fix_high_rounded,
                   ),
                   const SizedBox(height: 16),
-
-                  // Large Viewfinder / Portrait Preview Stage
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
@@ -72,15 +51,63 @@ class _CaptureSourceViewState extends State<CaptureSourceView> {
                     child: Column(
                       children: [
                         SizedBox(
-                          height: 230,
-                          child: PortraitVectorPreview(
-                            backgroundColor: PhotoBackgroundColor.white,
-                            size: PassportPhotoSize.size3x4,
-                            portraitPresetIndex: _selectedPreset,
-                            backgroundRemoved: false,
-                            showHeadGuide: true,
-                            borderRadius: 16,
-                          ),
+                          height: 240,
+                          child: selectedFile != null
+                              ? RealPhotoPreview(
+                                  size: controller.selectedSize.value,
+                                  localFile: selectedFile,
+                                  showHeadGuide: true,
+                                  borderRadius: 16,
+                                )
+                              : AspectRatio(
+                                  aspectRatio:
+                                      controller.selectedSize.value.aspectRatio,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: AppColors.white,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.all(12),
+                                    child: const Center(
+                                      child: SingleChildScrollView(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              Icons.person_outline_rounded,
+                                              size: 38,
+                                              color: AppColors.purple,
+                                            ),
+                                            SizedBox(height: 8),
+                                            Text(
+                                              'Siap Memproses Foto',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.ink,
+                                              ),
+                                            ),
+                                            SizedBox(height: 4),
+                                            Text(
+                                              'Pilih kamera atau galeri.',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: AppColors.slate,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
                         const SizedBox(height: 14),
                         const Wrap(
@@ -90,101 +117,62 @@ class _CaptureSourceViewState extends State<CaptureSourceView> {
                           children: [
                             _PoseTipChip(
                               icon: Icons.wb_sunny_outlined,
-                              label: 'Cahaya Terang',
+                              label: 'Cahaya Cukup',
                             ),
                             _PoseTipChip(
-                              icon: Icons.face_retouching_natural_outlined,
+                              icon: Icons.face_outlined,
                               label: 'Hadap Lurus',
                             ),
                             _PoseTipChip(
                               icon: Icons.checkroom_outlined,
-                              label: 'Busana Rapi',
+                              label: 'Posisi Tegak',
                             ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-
-                  // Sample Selfie / Gallery Strip
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Pilih Sampel Potret',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 104,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _presetNames.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final selected = _selectedPreset == index;
-                        return GestureDetector(
-                          onTap: () => setState(() => _selectedPreset = index),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: 82,
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? AppColors.softPurple
-                                  : AppColors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: selected
-                                    ? AppColors.purple
-                                    : AppColors.border,
-                                width: selected ? 1.8 : 1,
+                  if (error != null) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.softDanger,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.danger.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: AppColors.danger,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              error,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.ink,
                               ),
                             ),
-                            child: Column(
-                              children: [
-                                Expanded(
-                                  child: PortraitVectorPreview(
-                                    backgroundColor: PhotoBackgroundColor.white,
-                                    size: PassportPhotoSize.size3x4,
-                                    portraitPresetIndex: index,
-                                    backgroundRemoved: false,
-                                    borderRadius: 8,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  _presetNames[index],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? AppColors.purple
-                                        : AppColors.slate,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
-                        );
-                      },
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 26),
-
-                  // Prominent Capture & Gallery Actions
+                  ],
+                  const SizedBox(height: 24),
                   GradientButton(
-                    label: 'Ambil Selfie dengan Kamera',
+                    label: 'Ambil Foto dengan Kamera',
                     icon: Icons.camera_alt_outlined,
                     isLoading: isProcessing,
-                    onPressed: () => _photoController.proceedToEditor(
-                      source: PhotoSourceType.camera,
-                      presetIndex: _selectedPreset,
+                    onPressed: () => controller.pickAndSegmentFromSource(
+                      PhotoSourceType.camera,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -193,18 +181,16 @@ class _CaptureSourceViewState extends State<CaptureSourceView> {
                     icon: Icons.photo_library_outlined,
                     onPressed: isProcessing
                         ? null
-                        : () => _photoController.proceedToEditor(
-                              source: PhotoSourceType.gallery,
-                              presetIndex: _selectedPreset,
-                            ),
+                        : () => controller.pickAndSegmentFromSource(
+                            PhotoSourceType.gallery,
+                          ),
                   ),
                 ],
               ),
             ),
-
             if (isProcessing)
               Container(
-                color: AppColors.ink.withValues(alpha: 0.3),
+                color: AppColors.ink.withValues(alpha: 0.35),
                 alignment: Alignment.center,
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 32),
@@ -223,24 +209,29 @@ class _CaptureSourceViewState extends State<CaptureSourceView> {
                       ),
                     ],
                   ),
-                  child: const Column(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      CircularProgressIndicator(color: AppColors.purple),
-                      SizedBox(height: 16),
-                      Text(
-                        'Menghapus Latar Belakang...',
+                      const CircularProgressIndicator(color: AppColors.purple),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Memproses Segmentasi...',
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.ink,
                         ),
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        'Mendeteksi wajah & segmentasi subjek',
+                        statusText.isNotEmpty
+                            ? statusText
+                            : 'Menjalankan Google ML Kit Selfie Segmentation',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12.5, color: AppColors.slate),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.slate,
+                        ),
                       ),
                     ],
                   ),

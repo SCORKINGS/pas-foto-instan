@@ -1,41 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../core/constants/app_colors.dart';
 import '../data/models/passport_photo_model.dart';
+import '../data/services/api_sync_service.dart';
 
-/// Manages personal profile details, default photo export preferences,
-/// and ML Kit / cloud sync switches.
+/// Manages personal preferences, default pas foto sizes/colors, ML Kit toggles,
+/// and configurable REST API BASE_URL.
 class SettingsController extends GetxController {
-  final RxString userName = 'Alya Putri'.obs;
-  final RxString userEmail = 'alya.putri@email.id'.obs;
-  final RxString planLabel = 'Personal Studio'.obs;
+  SettingsController({this._apiSyncService});
+
+  final ApiSyncService? _apiSyncService;
+
+  final RxString userName = 'Pengguna Pas Foto'.obs;
+  final RxString userEmail = 'studio@pasfoto.local'.obs;
 
   final Rx<PassportPhotoSize> defaultPhotoSize = PassportPhotoSize.size3x4.obs;
-  final Rx<PhotoBackgroundColor> defaultBgColor =
-      PhotoBackgroundColor.white.obs;
-  final Rx<PhotoBackgroundMode> defaultBgMode =
-      PhotoBackgroundMode.solidColor.obs;
-  final Rx<CustomBackgroundImage> defaultCustomImage =
-      CustomBackgroundImage.studioLight.obs;
+  final Rx<PhotoBackgroundColor> defaultBgColor = PhotoBackgroundColor.red.obs;
+  final RxInt jpgQuality = 92.obs;
 
-  final RxString exportQuality = '300 DPI Ultra (Cetak)'.obs;
-  final RxString outputFormat = 'JPEG Kualitas Tinggi'.obs;
-
-  // Preserved integration toggles (ML Kit & REST API)
   final RxBool mlKitAutoSegment = true.obs;
   final RxBool mlKitFaceGuide = true.obs;
-  final RxBool autoCloudSync = false.obs;
+  final RxBool autoCloudSync = true.obs;
 
-  final List<String> qualityOptions = const [
-    '300 DPI Ultra (Cetak)',
-    'HD Digital (150 DPI)',
-    'Ringkas (Upload Web)',
-  ];
-
-  final List<String> formatOptions = const [
-    'JPEG Kualitas Tinggi',
-    'PNG Lossless',
-  ];
+  final RxString apiBaseUrl = HttpApiSyncService.defaultEmulatorBaseUrl.obs;
+  final RxBool isCheckingApi = false.obs;
+  final RxnBool apiConnected = RxnBool();
 
   String get userInitials {
     final parts = userName.value.trim().split(RegExp(r'\s+'));
@@ -51,21 +41,49 @@ class SettingsController extends GetxController {
 
   void setDefaultBackground(PhotoBackgroundColor color) {
     defaultBgColor.value = color;
-    defaultBgMode.value = PhotoBackgroundMode.solidColor;
   }
 
-  void setExportQuality(String quality) {
-    exportQuality.value = quality;
+  void setJpgQuality(int quality) {
+    jpgQuality.value = quality.clamp(70, 100);
   }
 
-  void setOutputFormat(String format) {
-    outputFormat.value = format;
+  void updateApiBaseUrl(String newUrl) {
+    final normalized = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (normalized.isEmpty) return;
+    final withScheme =
+        normalized.startsWith('http://') || normalized.startsWith('https://')
+        ? normalized
+        : 'http://$normalized';
+    apiBaseUrl.value = withScheme;
+    _apiSyncService?.updateBaseUrl(withScheme);
+    apiConnected.value = null;
   }
 
-  void updateUserProfile({
-    required String newName,
-    required String newEmail,
-  }) {
+  Future<void> testApiConnection() async {
+    final service = _apiSyncService;
+    if (service == null) return;
+    isCheckingApi.value = true;
+    try {
+      service.updateBaseUrl(apiBaseUrl.value);
+      final ok = await service.checkHealth();
+      apiConnected.value = ok;
+      Get.snackbar(
+        ok ? 'Server Terhubung' : 'Server Tidak Terjangkau',
+        ok
+            ? 'Backend REST API aktif di ${service.baseUrl}'
+            : 'Gagal menghubungi ${service.baseUrl}. Periksa server & jaringan.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: ok ? AppColors.ink : AppColors.danger,
+        colorText: AppColors.white,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 14,
+      );
+    } finally {
+      isCheckingApi.value = false;
+    }
+  }
+
+  void updateUserProfile({required String newName, required String newEmail}) {
     if (newName.trim().isNotEmpty) {
       userName.value = newName.trim();
     }
@@ -74,7 +92,7 @@ class SettingsController extends GetxController {
     }
     Get.snackbar(
       'Profil Diperbarui',
-      'Informasi akun berhasil disimpan.',
+      'Informasi profil lokal berhasil disimpan.',
       snackPosition: SnackPosition.BOTTOM,
       backgroundColor: AppColors.ink,
       colorText: AppColors.white,
@@ -85,14 +103,12 @@ class SettingsController extends GetxController {
 
   void resetDefaults() {
     defaultPhotoSize.value = PassportPhotoSize.size3x4;
-    defaultBgColor.value = PhotoBackgroundColor.white;
-    defaultBgMode.value = PhotoBackgroundMode.solidColor;
-    defaultCustomImage.value = CustomBackgroundImage.studioLight;
-    exportQuality.value = '300 DPI Ultra (Cetak)';
-    outputFormat.value = 'JPEG Kualitas Tinggi';
+    defaultBgColor.value = PhotoBackgroundColor.red;
+    jpgQuality.value = 92;
     mlKitAutoSegment.value = true;
     mlKitFaceGuide.value = true;
-    autoCloudSync.value = false;
+    autoCloudSync.value = true;
+    updateApiBaseUrl(HttpApiSyncService.defaultEmulatorBaseUrl);
     Get.snackbar(
       'Setelan Direset',
       'Preferensi editor dikembalikan ke pengaturan awal.',

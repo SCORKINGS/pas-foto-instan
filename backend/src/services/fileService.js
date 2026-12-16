@@ -18,7 +18,12 @@ exports.resolveSafe = (fileName) => {
   return full;
 };
 
-exports.buildUrl = (fileName) => `${config.baseUrl}/storage/photos/${encodeURIComponent(fileName)}`;
+exports.buildUrl = (fileName, requestBaseUrl) => {
+  const base = (process.env.BASE_URL && process.env.BASE_URL.trim())
+    ? config.baseUrl
+    : (requestBaseUrl || config.baseUrl).replace(/\/+$/, '');
+  return `${base}/storage/photos/${encodeURIComponent(fileName)}`;
+};
 
 // Validasi isi buffer: harus benar-benar JPEG yang bisa didekode + dimensi wajar.
 exports.inspectJpeg = async (buffer) => {

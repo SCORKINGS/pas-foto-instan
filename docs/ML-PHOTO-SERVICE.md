@@ -6,7 +6,7 @@ Dokumen ini menjadi kontrak teknis untuk modul **Selfie Segmentation** dan **Pho
 
 ## 1. Arsitektur Singkat
 
-Modul berada di `mobile/lib/app/`:
+Modul berada di `lib/app/`:
 - `models/`: `BackgroundColorOption`, `PhotoProcessingOptions`, `SegmentationResult`, `ProcessedPhotoResult`, `PhotoProcessingException`.
 - `services/`:
   - `SelfieSegmentationService` (`MlKitSelfieSegmentationService`): wrapper Google ML Kit (`SegmenterMode.single`, `enableRawSizeMask: false`).
@@ -124,15 +124,14 @@ Seluruh kegagalan validasi, dekode, segmentasi, atau penyimpanan melempar `Photo
 ## 7. Pengujian Service
 
 ### Unit Test (Tanpa Perangkat Android)
-Unit test memakai `FakeSelfieSegmentationService` dan mask sintetis di `mobile/test/services/photo_processing_service_test.dart`:
+Unit test memakai `FakeSelfieSegmentationService` dan mask sintetis di `test/services/photo_processing_service_test.dart`:
 
 ```powershell
-cd mobile
 flutter test
 ```
 
 ### Pengujian End-to-End ML Kit Native (Memerlukan Perangkat Android Fisik)
 Model native `google_mlkit_selfie_segmentation` berjalan di perangkat Android fisik:
 1. Hubungkan HP Android (USB Debugging aktif) lalu cek dengan `flutter devices`.
-2. Jalankan `flutter run` di folder `mobile/`.
+2. Jalankan `flutter run` di direktori root proyek.
 3. Uji melalui Developer Preview (`PhotoTestView`) untuk foto galeri/kamera (latar polos, latar kompleks, rambut panjang, pencahayaan rendah, dan foto resolusi kecil).

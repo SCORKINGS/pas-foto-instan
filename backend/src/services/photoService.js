@@ -1,6 +1,5 @@
 const path = require('path');
 const photoModel = require('../models/photoModel');
-const registrantModel = require('../models/registrantModel');
 const files = require('./fileService');
 const { validatePhotoMeta } = require('../utils/validators');
 const { badRequest, notFound, unprocessable } = require('../utils/errors');
@@ -9,27 +8,34 @@ const relPath = (fileName) => path.posix.join('storage/photos', fileName);
 
 const assertDimsMatch = (meta, w, h) => {
   const errors = {};
-  if (meta.width !== undefined && meta.width !== w) errors.width = `width (${meta.width}) tidak sesuai dimensi sebenarnya (${w})`;
-  if (meta.height !== undefined && meta.height !== h) errors.height = `height (${meta.height}) tidak sesuai dimensi sebenarnya (${h})`;
-  if (Object.keys(errors).length) throw unprocessable('Validasi gagal', errors);
+  if (meta.width !== undefined && meta.width !== w) {
+    errors.width = `width (${meta.width}) tidak sesuai dimensi sebenarnya (${w})`;
+  }
+  if (meta.height !== undefined && meta.height !== h) {
+    errors.height = `height (${meta.height}) tidak sesuai dimensi sebenarnya (${h})`;
+  }
+  if (Object.keys(errors).length) {
+    throw unprocessable('Validasi gagal', errors);
+  }
 };
 
-exports.upload = async (registrantId, body, file) => {
+exports.upload = async (body, file, requestBaseUrl) => {
   const meta = validatePhotoMeta(body, { required: true });
-  if (!file) throw badRequest('File foto wajib diunggah pada field "photo"');
-  if (!(await registrantModel.findById(registrantId))) throw notFound('Registrant tidak ditemukan');
+  if (!file) {
+    throw badRequest('File foto wajib diunggah pada field "photo"');
+  }
 
   const info = await files.inspectJpeg(file.buffer);
   assertDimsMatch(meta, info.width, info.height);
 
+  await files.ensureStorage();
   const fileName = files.generateFileName();
   await files.save(fileName, file.buffer);
   try {
     return await photoModel.create({
-      registrant_id: registrantId,
       file_name: fileName,
       file_path: relPath(fileName),
-      photo_url: files.buildUrl(fileName),
+      photo_url: files.buildUrl(fileName, requestBaseUrl),
       background_color: meta.background_color,
       photo_size: meta.photo_size,
       width: info.width,
@@ -37,15 +43,12 @@ exports.upload = async (registrantId, body, file) => {
       file_size: info.size,
     });
   } catch (e) {
-    await files.remove(fileName); // rollback file bila insert DB gagal (mis. registrant terhapus bersamaan)
+    await files.remove(fileName);
     throw e;
   }
 };
 
-exports.listByRegistrant = async (registrantId) => {
-  if (!(await registrantModel.findById(registrantId))) throw notFound('Registrant tidak ditemukan');
-  return photoModel.findByRegistrant(registrantId);
-};
+exports.list = () => photoModel.findAll();
 
 exports.get = async (id) => {
   const photo = await photoModel.findById(id);
@@ -53,10 +56,14 @@ exports.get = async (id) => {
   return photo;
 };
 
-exports.update = async (id, body, file) => {
+exports.update = async (id, body, file, requestBaseUrl) => {
   const existing = await exports.get(id);
   const meta = validatePhotoMeta(body, { required: false });
-  if (!file && !Object.keys(meta).length) throw badRequest('Tidak ada data yang diubah: kirim file "photo" dan/atau metadata');
+  if (!file && !Object.keys(meta).length) {
+    throw badRequest(
+      'Tidak ada data yang diubah: kirim file "photo" dan/atau metadata'
+    );
+  }
 
   const changes = {};
   if (meta.background_color) changes.background_color = meta.background_color;
@@ -66,12 +73,13 @@ exports.update = async (id, body, file) => {
   if (file) {
     const info = await files.inspectJpeg(file.buffer);
     assertDimsMatch(meta, info.width, info.height);
+    await files.ensureStorage();
     newName = files.generateFileName();
     await files.save(newName, file.buffer);
     Object.assign(changes, {
       file_name: newName,
       file_path: relPath(newName),
-      photo_url: files.buildUrl(newName),
+      photo_url: files.buildUrl(newName, requestBaseUrl),
       width: info.width,
       height: info.height,
       file_size: info.size,
@@ -87,7 +95,7 @@ exports.update = async (id, body, file) => {
     if (newName) await files.remove(newName);
     throw e;
   }
-  if (newName) await files.remove(existing.file_name); // file lama dihapus setelah DB sukses
+  if (newName) await files.remove(existing.file_name);
   return updated;
 };
 

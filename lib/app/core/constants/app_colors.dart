@@ -28,10 +28,10 @@ class AppColors {
   static const Color danger = Color(0xFFEF4444);
   static const Color softDanger = Color(0xFFFEF2F2);
 
-  // Standard Passport Solid Background Colors
+  // Standard Passport Solid Background Colors (aligned with ML Kit engine)
   static const Color photoWhite = Color(0xFFFFFFFF);
-  static const Color photoBlue = Color(0xFF2563EB);
-  static const Color photoRed = Color(0xFFDC2626);
+  static const Color photoBlue = Color(0xFF0B4EA2);
+  static const Color photoRed = Color(0xFFDB1514);
 
   // Brand Gradient: #7C3AED -> #4F46E5 -> #3B82F6
   static const Color gradientStart = Color(0xFF7C3AED);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../controllers/navigation_controller.dart';
 import '../core/constants/app_colors.dart';
 import 'history/photo_history_view.dart';
@@ -12,11 +13,7 @@ class MainShellView extends GetView<NavigationController> {
 
   @override
   Widget build(BuildContext context) {
-    const pages = <Widget>[
-      HomeView(),
-      PhotoHistoryView(),
-      ProfileView(),
-    ];
+    const pages = <Widget>[HomeView(), PhotoHistoryView(), ProfileView()];
 
     return Obx(
       () => Scaffold(
@@ -26,9 +23,7 @@ class MainShellView extends GetView<NavigationController> {
         ),
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppColors.border, width: 1),
-            ),
+            border: Border(top: BorderSide(color: AppColors.border, width: 1)),
           ),
           child: NavigationBar(
             selectedIndex: controller.currentIndex.value,

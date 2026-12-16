@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../../controllers/photo_history_controller.dart';
 import '../../controllers/settings_controller.dart';
 import '../../core/constants/app_colors.dart';
 import '../../data/models/passport_photo_model.dart';
+import '../../data/services/api_sync_service.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/section_header.dart';
 
-/// Screen 7: Personal Profile & Editor Preferences.
+/// Screen 7: Personal Profile, Editor Preferences, and REST API BASE_URL Configuration.
 class ProfileView extends GetView<SettingsController> {
   const ProfileView({super.key});
 
@@ -43,10 +45,7 @@ class ProfileView extends GetView<SettingsController> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: const Text('Batal'),
-          ),
+          TextButton(onPressed: Get.back, child: const Text('Batal')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(minimumSize: const Size(0, 42)),
             onPressed: () {
@@ -57,6 +56,62 @@ class ProfileView extends GetView<SettingsController> {
               Get.back();
             },
             child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showEditBaseUrlDialog() async {
+    final urlCtrl = TextEditingController(text: controller.apiBaseUrl.value);
+
+    await Get.dialog<void>(
+      AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text(
+          'Atur BASE_URL Server API',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Gunakan http://10.0.2.2:3000 untuk Android Emulator, atau IP LAN komputer (mis. http://192.168.1.10:3000) untuk HP fisik.',
+              style: TextStyle(fontSize: 12, color: AppColors.slate),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: urlCtrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'BASE_URL',
+                hintText: 'http://192.168.1.10:3000',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              urlCtrl.text = HttpApiSyncService.defaultEmulatorBaseUrl;
+            },
+            child: const Text('Emulator'),
+          ),
+          TextButton(onPressed: Get.back, child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 42)),
+            onPressed: () {
+              controller.updateApiBaseUrl(urlCtrl.text);
+              Get.back();
+              controller.testApiConnection();
+            },
+            child: const Text('Simpan & Uji'),
           ),
         ],
       ),
@@ -79,7 +134,6 @@ class ProfileView extends GetView<SettingsController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Signature Gradient Profile Header
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -176,11 +230,9 @@ class ProfileView extends GetView<SettingsController> {
                 ),
               ),
               const SizedBox(height: 24),
-
-              // Default Editor Preferences
               const SectionHeader(
                 title: 'Preferensi Editor',
-                subtitle: 'Setelan bawaan saat mulai mengedit pas foto',
+                subtitle: 'Setelan bawaan saat mulai membuat pas foto',
               ),
               const SizedBox(height: 12),
               AppCard(
@@ -209,7 +261,9 @@ class ProfileView extends GetView<SettingsController> {
                           showCheckmark: false,
                           selectedColor: AppColors.softPurple,
                           side: BorderSide(
-                            color: selected ? AppColors.purple : AppColors.border,
+                            color: selected
+                                ? AppColors.purple
+                                : AppColors.border,
                           ),
                           labelStyle: TextStyle(
                             fontSize: 12.5,
@@ -239,20 +293,26 @@ class ProfileView extends GetView<SettingsController> {
                           avatar: Container(
                             width: 14,
                             height: 14,
+                            clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: bg.color,
                               shape: BoxShape.circle,
                               border: bg.needsBorder
-                                  ? Border.all(color: AppColors.border)
+                                  ? Border.all(color: AppColors.slate)
                                   : null,
                             ),
+                            child: bg.assetPath != null
+                                ? Image.asset(bg.assetPath!, fit: BoxFit.cover)
+                                : null,
                           ),
                           label: Text(bg.label),
                           selected: selected,
                           showCheckmark: false,
                           selectedColor: AppColors.softPurple,
                           side: BorderSide(
-                            color: selected ? AppColors.purple : AppColors.border,
+                            color: selected
+                                ? AppColors.purple
+                                : AppColors.border,
                           ),
                           labelStyle: TextStyle(
                             fontSize: 12.5,
@@ -265,33 +325,129 @@ class ProfileView extends GetView<SettingsController> {
                       }).toList(),
                     ),
                     const SizedBox(height: 18),
-                    DropdownButtonFormField<String>(
-                      initialValue: controller.exportQuality.value,
-                      decoration: const InputDecoration(
-                        labelText: 'Resolusi Simpan',
-                        prefixIcon: Icon(Icons.high_quality_outlined),
-                      ),
-                      items: controller.qualityOptions
-                          .map(
-                            (q) => DropdownMenuItem(value: q, child: Text(q)),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) controller.setExportQuality(val);
-                      },
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Kualitas Ekspor JPG',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        Text(
+                          '${controller.jpgQuality.value}%',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.purple,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: controller.jpgQuality.value.toDouble(),
+                      min: 70,
+                      max: 100,
+                      divisions: 6,
+                      onChanged: (v) => controller.setJpgQuality(v.round()),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 22),
-
-              // AI Cutout & Sync Toggles
               const SectionHeader(
-                title: 'Pemrosesan Otomatis',
+                title: 'Koneksi Backend REST API',
+                subtitle: 'Konfigurasi BASE_URL untuk sinkronisasi foto',
               ),
               const SizedBox(height: 12),
               AppCard(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.dns_outlined,
+                          color: AppColors.blue,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            controller.apiBaseUrl.value,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _showEditBaseUrlDialog,
+                          child: const Text('Ubah'),
+                        ),
+                      ],
+                    ),
+                    if (controller.isEmulatorDefaultUrl) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.softWarning,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: const Text(
+                          '10.0.2.2 hanya untuk Android Emulator. Untuk HP fisik, ketuk "Ubah" dan isi IPv4 LAN laptop (format: http://IP_LAPTOP:3000).',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: controller.isCheckingApi.value
+                                ? null
+                                : controller.testApiConnection,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                            ),
+                            icon: controller.isCheckingApi.value
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.wifi_tethering_rounded),
+                            label: const Text('Test Koneksi API'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              const SectionHeader(title: 'Pemrosesan Otomatis'),
+              const SizedBox(height: 12),
+              AppCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
                 child: Column(
                   children: [
                     SwitchListTile.adaptive(
@@ -310,23 +466,22 @@ class ProfileView extends GetView<SettingsController> {
                         ),
                       ),
                       subtitle: const Text(
-                        'Pisahkan subjek selfie secara otomatis',
+                        'Gunakan Selfie Segmentation saat memilih foto',
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.mlKitAutoSegment.value,
-                      onChanged: (val) =>
-                          controller.mlKitAutoSegment.value = val,
+                      onChanged: controller.setMlKitAutoSegment,
                     ),
                     const Divider(),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       activeTrackColor: AppColors.purple,
                       secondary: const Icon(
-                        Icons.face_outlined,
+                        Icons.grid_on_rounded,
                         color: AppColors.purple,
                       ),
                       title: const Text(
-                        'Panduan Bingkai Wajah',
+                        'Panduan Bingkai Pas Foto',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -334,23 +489,22 @@ class ProfileView extends GetView<SettingsController> {
                         ),
                       ),
                       subtitle: const Text(
-                        'Bantu posisi kepala & bahu tetap simetris',
+                        'Tampilkan garis bantu posisi kepala di editor',
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.mlKitFaceGuide.value,
-                      onChanged: (val) =>
-                          controller.mlKitFaceGuide.value = val,
+                      onChanged: controller.setMlKitFaceGuide,
                     ),
                     const Divider(),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       activeTrackColor: AppColors.purple,
                       secondary: const Icon(
-                        Icons.cloud_done_outlined,
+                        Icons.cloud_upload_outlined,
                         color: AppColors.blue,
                       ),
                       title: const Text(
-                        'Cadangkan ke Cloud',
+                        'Upload Otomatis ke Server',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -358,20 +512,21 @@ class ProfileView extends GetView<SettingsController> {
                         ),
                       ),
                       subtitle: const Text(
-                        'Sinkronkan riwayat foto ke server pribadi',
+                        'Unggah hasil JPG ke REST API saat menyimpan',
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                       value: controller.autoCloudSync.value,
-                      onChanged: (val) =>
-                          controller.autoCloudSync.value = val,
+                      onChanged: controller.setAutoCloudSync,
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 18),
-
               AppCard(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
                 child: Column(
                   children: [
                     ListTile(
@@ -398,7 +553,7 @@ class ProfileView extends GetView<SettingsController> {
                         color: AppColors.slate,
                       ),
                       title: Text(
-                        'Pas Foto Instan v2.0',
+                        'Pas Foto Instan',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -406,7 +561,7 @@ class ProfileView extends GetView<SettingsController> {
                         ),
                       ),
                       subtitle: Text(
-                        'Self-Service Passport Photo Editor',
+                        'Kelompok 6 • ML Kit Selfie Segmentation & REST API',
                         style: TextStyle(fontSize: 12, color: AppColors.slate),
                       ),
                     ),

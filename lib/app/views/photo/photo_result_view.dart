@@ -1,18 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../../controllers/navigation_controller.dart';
 import '../../controllers/photo_workflow_controller.dart';
-import '../../controllers/settings_controller.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/models/passport_photo_model.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/gradient_button.dart';
 import '../../widgets/photo_spec_badge.dart';
-import '../../widgets/portrait_vector_preview.dart';
+import '../../widgets/real_photo_preview.dart';
 import '../../widgets/secondary_button.dart';
 
-/// Screen 5: Result & Save screen with single-photo / 4R print sheet toggle.
+/// Screen 5: Result & Save screen rendering the real segmented JPG output.
 class PhotoResultView extends StatefulWidget {
   const PhotoResultView({super.key});
 
@@ -22,16 +24,23 @@ class PhotoResultView extends StatefulWidget {
 
 class _PhotoResultViewState extends State<PhotoResultView> {
   final _photoController = Get.find<PhotoWorkflowController>();
-  final _settingsController = Get.find<SettingsController>();
   final _navController = Get.find<NavigationController>();
 
   bool _showPrintSheet = false;
   bool _hasSaved = false;
+  bool _savedToGallery = false;
+  String? _galleryPath;
+  bool _syncedToServer = false;
 
   Future<void> _handleSave() async {
-    await _photoController.saveResultToHistory();
-    if (mounted) {
-      setState(() => _hasSaved = true);
+    final outcome = await _photoController.saveResultToHistory();
+    if (mounted && outcome.savedLocally) {
+      setState(() {
+        _hasSaved = true;
+        _savedToGallery = outcome.savedToGallery;
+        _galleryPath = outcome.galleryPath;
+        _syncedToServer = outcome.syncedToServer;
+      });
     }
   }
 
@@ -54,6 +63,7 @@ class _PhotoResultViewState extends State<PhotoResultView> {
       ),
       body: Obx(() {
         final photo = _photoController.generatedResult.value;
+        final processed = _photoController.processedResult.value;
 
         if (photo == null) {
           return Center(
@@ -81,6 +91,13 @@ class _PhotoResultViewState extends State<PhotoResultView> {
           );
         }
 
+        final localFile = photo.imagePath != null
+            ? File(photo.imagePath!)
+            : processed?.outputFile;
+        final sizeKb =
+            ((photo.fileSizeBytes ?? processed?.fileSizeBytes ?? 0) / 1024)
+                .toStringAsFixed(1);
+
         return Column(
           children: [
             Expanded(
@@ -95,24 +112,40 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: AppColors.softSuccess,
+                            color: _syncedToServer
+                                ? AppColors.softSuccess
+                                : AppColors.softWarning,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: AppColors.success.withValues(alpha: 0.25),
+                              color:
+                                  (_syncedToServer
+                                          ? AppColors.success
+                                          : AppColors.warning)
+                                      .withValues(alpha: 0.3),
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
                               Icon(
-                                Icons.check_circle_rounded,
-                                color: AppColors.success,
+                                _syncedToServer
+                                    ? Icons.cloud_done_rounded
+                                    : Icons.save_rounded,
+                                color: _syncedToServer
+                                    ? AppColors.success
+                                    : AppColors.warning,
                                 size: 20,
                               ),
-                              SizedBox(width: 10),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Pas foto berhasil disimpan ke perangkat dan Riwayat Foto Anda.',
-                                  style: TextStyle(
+                                  _syncedToServer
+                                      ? (_savedToGallery
+                                            ? 'JPG masuk Galeri (${_galleryPath ?? 'Pictures/Pas Foto'}) dan terunggah ke server REST API.'
+                                            : 'JPG tersimpan di perangkat dan berhasil diunggah ke server REST API.')
+                                      : (_savedToGallery
+                                            ? 'JPG masuk Galeri (${_galleryPath ?? 'Pictures/Pas Foto'}). Server API offline / belum terhubung.'
+                                            : 'JPG tersimpan lokal di perangkat. Sinkronisasi server tidak aktif atau offline.'),
+                                  style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.ink,
@@ -123,8 +156,6 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                           ),
                         ),
                       ),
-
-                    // Main Result Showcase Card
                     AppCard(
                       padding: const EdgeInsets.all(18),
                       child: Column(
@@ -164,25 +195,19 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                             ),
                             child: Center(
                               child: _showPrintSheet
-                                  ? _PrintSheetPreview(photo: photo)
+                                  ? _PrintSheetPreview(
+                                      photo: photo,
+                                      localFile: localFile,
+                                    )
                                   : SizedBox(
                                       height: 250,
-                                      child: PortraitVectorPreview(
-                                        backgroundColor: photo.backgroundColor,
+                                      child: RealPhotoPreview(
                                         size: photo.size,
-                                        backgroundMode: photo.backgroundMode,
-                                        customSolidColor:
-                                            photo.customColorHex != null
-                                                ? Color(photo.customColorHex!)
-                                                : null,
-                                        customBackgroundImage:
-                                            photo.customBackgroundImage,
-                                        portraitPresetIndex:
-                                            photo.portraitPresetIndex,
-                                        zoomScale: photo.zoomScale,
-                                        brightness: photo.brightness,
-                                        backgroundRemoved:
-                                            photo.backgroundRemoved,
+                                        localFile: localFile,
+                                        imageBytes: processed?.bytes,
+                                        isLightBackground:
+                                            photo.backgroundColor ==
+                                            PhotoBackgroundColor.white,
                                       ),
                                     ),
                             ),
@@ -201,14 +226,12 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                                 label: photo.backgroundDisplayLabel,
                                 backgroundColor: AppColors.softBlue,
                                 textColor: AppColors.blue,
-                                dotColor: photo.backgroundMode ==
-                                            PhotoBackgroundMode.solidColor &&
-                                        photo.backgroundRemoved
-                                    ? photo.effectiveSolidColor
+                                dotColor: photo.backgroundRemoved
+                                    ? photo.backgroundColor.color
                                     : null,
                               ),
                               PhotoSpecBadge(
-                                label: _settingsController.exportQuality.value,
+                                label: '${photo.dimensionLabel} • $sizeKb KB',
                                 backgroundColor: AppColors.softBackground,
                                 textColor: AppColors.slate,
                               ),
@@ -218,8 +241,6 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                       ),
                     ),
                     const SizedBox(height: 16),
-
-                    // Minimal Export Info
                     AppCard(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -243,7 +264,7 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Siap Cetak ${photo.size.pixelResolution}',
+                                  'Output JPG ${photo.dimensionLabel}',
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -252,7 +273,7 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${_settingsController.outputFormat.value} • ${photo.sourceType.label}',
+                                  'Format JPG • Sumber ${photo.sourceType.label}',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: AppColors.slate,
@@ -279,8 +300,6 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                 ),
               ),
             ),
-
-            // Bottom Save & Edit Dock
             Container(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
               decoration: const BoxDecoration(
@@ -302,7 +321,9 @@ class _PhotoResultViewState extends State<PhotoResultView> {
                     Expanded(
                       flex: 2,
                       child: GradientButton(
-                        label: _hasSaved ? 'Simpan Ulang' : 'Simpan Foto',
+                        label: _hasSaved
+                            ? 'Simpan & Upload Ulang'
+                            : 'Simpan Foto',
                         icon: Icons.download_rounded,
                         isLoading: _photoController.isSaving.value,
                         onPressed: _handleSave,
@@ -358,9 +379,10 @@ class _PreviewModeTab extends StatelessWidget {
 }
 
 class _PrintSheetPreview extends StatelessWidget {
-  const _PrintSheetPreview({required this.photo});
+  const _PrintSheetPreview({required this.photo, required this.localFile});
 
   final PassportPhotoModel photo;
+  final File? localFile;
 
   @override
   Widget build(BuildContext context) {
@@ -392,18 +414,9 @@ class _PrintSheetPreview extends StatelessWidget {
               childAspectRatio: 0.72,
             ),
             itemBuilder: (_, _) => Center(
-              child: PortraitVectorPreview(
-                backgroundColor: photo.backgroundColor,
+              child: RealPhotoPreview(
                 size: photo.size,
-                backgroundMode: photo.backgroundMode,
-                customSolidColor: photo.customColorHex != null
-                    ? Color(photo.customColorHex!)
-                    : null,
-                customBackgroundImage: photo.customBackgroundImage,
-                portraitPresetIndex: photo.portraitPresetIndex,
-                zoomScale: photo.zoomScale,
-                brightness: photo.brightness,
-                backgroundRemoved: photo.backgroundRemoved,
+                localFile: localFile,
                 borderRadius: 6,
               ),
             ),

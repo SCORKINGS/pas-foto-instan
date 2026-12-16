@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
 import '../../controllers/photo_workflow_controller.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/models/passport_photo_model.dart';
 import '../../widgets/gradient_button.dart';
 import '../../widgets/photo_spec_badge.dart';
-import '../../widgets/portrait_vector_preview.dart';
+import '../../widgets/real_photo_preview.dart';
 
-/// Screen 3: Flagship Photo Editor experience.
-/// Large portrait preview, quick solid color & custom background image controls,
-/// aspect sizes (2x3, 3x4, 4x6), and fine-tuning sliders.
+/// Screen 3: Flagship Photo Editor displaying real ML Kit segmented output,
+/// size cropping (2x3, 3x4, 4x6), background colors (Red, Blue, White), and zoom/brightness.
 class PhotoEditorView extends StatefulWidget {
   const PhotoEditorView({super.key});
 
@@ -20,7 +20,7 @@ class PhotoEditorView extends StatefulWidget {
 
 class _PhotoEditorViewState extends State<PhotoEditorView> {
   final _controller = Get.find<PhotoWorkflowController>();
-  int _toolTabIndex = 0; // 0 = Background & Size, 1 = Adjust
+  int _toolTabIndex = 0; // 0 = Latar & Ukuran, 1 = Penyesuaian
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +32,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
           Obx(
             () => IconButton(
               onPressed: () => _controller.compareOriginal.toggle(),
-              tooltip: 'Bandingkan latar asli',
+              tooltip: 'Bandingkan foto asli',
               icon: Icon(
                 Icons.compare_rounded,
                 color: _controller.compareOriginal.value
@@ -44,7 +44,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
           Obx(
             () => IconButton(
               onPressed: () => _controller.showHeadGuide.toggle(),
-              tooltip: 'Garis bantu wajah',
+              tooltip: 'Garis bantu posisi',
               icon: Icon(
                 _controller.showHeadGuide.value
                     ? Icons.grid_on_rounded
@@ -60,16 +60,17 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
       ),
       body: Obx(() {
         final size = _controller.selectedSize.value;
-        final bgMode = _controller.backgroundMode.value;
         final presetBg = _controller.selectedBackground.value;
-        final customColor = _controller.customSolidColor.value;
-        final customImage = _controller.selectedCustomImage.value;
-        final isCutoutActive = _controller.backgroundRemoved.value &&
+        final isCutoutActive =
+            _controller.backgroundRemoved.value &&
             !_controller.compareOriginal.value;
+        final processed = _controller.processedResult.value;
+        final originalFile = _controller.selectedInputFile.value;
+        final reapplying = _controller.isReapplyingEdit.value;
+        final warnings = _controller.warnings;
 
         return Column(
           children: [
-            // Large Portrait Preview Canvas
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -79,46 +80,95 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         PhotoSpecBadge(
-                          label: '${size.label} • ${size.dimensionCm}',
+                          label: '${size.label} • ${size.pixelResolution}',
                         ),
                         const SizedBox(width: 8),
                         PhotoSpecBadge(
                           label: _controller.activeBackgroundLabel,
                           backgroundColor: AppColors.softBlue,
                           textColor: AppColors.blue,
-                          dotColor: bgMode == PhotoBackgroundMode.solidColor &&
-                                  isCutoutActive
-                              ? _controller.effectiveSolidColor
-                              : null,
-                          icon: bgMode == PhotoBackgroundMode.customImage &&
-                                  isCutoutActive
-                              ? Icons.wallpaper_rounded
-                              : null,
+                          dotColor: isCutoutActive ? presetBg.color : null,
                         ),
                       ],
                     ),
+                    if (warnings.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.softWarning,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          warnings.first,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Expanded(
                       child: Center(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          child: PortraitVectorPreview(
-                            key: ValueKey(
-                              '${size.name}-${bgMode.name}-${presetBg.name}-${customColor?.toARGB32()}-${customImage.name}-$isCutoutActive',
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            RealPhotoPreview(
+                              size: size,
+                              localFile: _controller.compareOriginal.value
+                                  ? originalFile
+                                  : processed?.outputFile,
+                              imageBytes: _controller.compareOriginal.value
+                                  ? null
+                                  : processed?.bytes,
+                              showHeadGuide: _controller.showHeadGuide.value,
+                              isLightBackground:
+                                  !isCutoutActive ||
+                                  presetBg == PhotoBackgroundColor.white,
+                              borderRadius: 18,
                             ),
-                            backgroundColor: presetBg,
-                            size: size,
-                            backgroundMode: bgMode,
-                            customSolidColor: customColor,
-                            customBackgroundImage: customImage,
-                            portraitPresetIndex:
-                                _controller.portraitPresetIndex.value,
-                            zoomScale: _controller.zoomScale.value,
-                            brightness: _controller.brightness.value,
-                            showHeadGuide: _controller.showHeadGuide.value,
-                            backgroundRemoved: isCutoutActive,
-                            borderRadius: 18,
-                          ),
+                            if (reapplying)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.ink.withValues(alpha: 0.75),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.white,
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Memperbarui foto...',
+                                      style: TextStyle(
+                                        color: AppColors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
@@ -126,14 +176,13 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                 ),
               ),
             ),
-
-            // Clean White Editing Dock
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
                 color: AppColors.white,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
                 border: const Border(top: BorderSide(color: AppColors.border)),
                 boxShadow: [
                   BoxShadow(
@@ -150,7 +199,6 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Tool Tabs: Latar & Ukuran vs Penyesuaian
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
@@ -176,9 +224,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                         ),
                       ),
                       const SizedBox(height: 14),
-
                       if (_toolTabIndex == 0) ...[
-                        // Size Chips Row (2x3, 3x4, 4x6)
                         Row(
                           children: PassportPhotoSize.values.map((item) {
                             final selected = size == item;
@@ -192,8 +238,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                                 child: GestureDetector(
                                   onTap: () => _controller.setPhotoSize(item),
                                   child: AnimatedContainer(
-                                    duration:
-                                        const Duration(milliseconds: 160),
+                                    duration: const Duration(milliseconds: 160),
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 9,
                                     ),
@@ -231,8 +276,6 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                           }).toList(),
                         ),
                         const SizedBox(height: 14),
-
-                        // Quick Background Swatches + Open Full Picker
                         Row(
                           children: [
                             const Text(
@@ -248,43 +291,33 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
                                 child: Row(
-                                  children: [
-                                    ...PhotoBackgroundColor.values.map((bg) {
-                                      final active = bgMode ==
-                                              PhotoBackgroundMode.solidColor &&
-                                          customColor == null &&
-                                          presetBg == bg;
-                                      return Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 10),
-                                        child: _ColorDotSwatch(
-                                          color: bg.color,
-                                          label: bg.label,
-                                          selected: active,
-                                          onTap: () => _controller
-                                              .selectPresetSolidColor(bg),
-                                        ),
-                                      );
-                                    }),
-                                    _ImageThumbnailChip(
-                                      template: customImage,
-                                      selected: bgMode ==
-                                          PhotoBackgroundMode.customImage,
-                                      onTap: () => Get.toNamed(
-                                        AppRoutes.backgroundPicker,
+                                  children: PhotoBackgroundColor.values.map((
+                                    bg,
+                                  ) {
+                                    final active =
+                                        presetBg == bg &&
+                                        _controller.backgroundRemoved.value;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: _ColorDotSwatch(
+                                        color: bg.color,
+                                        assetPath: bg.assetPath,
+                                        label: bg.label,
+                                        selected: active,
+                                        onTap: () => _controller
+                                            .selectPresetSolidColor(bg),
                                       ),
-                                    ),
-                                  ],
+                                    );
+                                  }).toList(),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
                             TextButton.icon(
                               onPressed: () =>
                                   Get.toNamed(AppRoutes.backgroundPicker),
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                                  horizontal: 12,
                                   vertical: 8,
                                 ),
                                 backgroundColor: AppColors.softPurple,
@@ -292,23 +325,25 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              icon: const Icon(Icons.wallpaper_rounded, size: 16),
+                              icon: const Icon(
+                                Icons.palette_outlined,
+                                size: 16,
+                              ),
                               label: const Text(
-                                'Semua',
+                                'Detail',
                                 style: TextStyle(fontSize: 12.5),
                               ),
                             ),
                           ],
                         ),
                       ] else ...[
-                        // Sliders for Zoom, Brightness & Cutout toggle
                         _MiniSlider(
                           icon: Icons.zoom_in_rounded,
-                          label: 'Skala',
+                          label: 'Crop Zoom',
                           valueText:
                               '${(_controller.zoomScale.value * 100).round()}%',
                           value: _controller.zoomScale.value,
-                          min: 0.85,
+                          min: 1.0,
                           max: 1.35,
                           onChanged: _controller.setZoomScale,
                         ),
@@ -330,8 +365,7 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                                 selected: _controller.backgroundRemoved.value,
                                 selectedColor: AppColors.softPurple,
                                 checkmarkColor: AppColors.purple,
-                                onSelected: (val) =>
-                                    _controller.backgroundRemoved.value = val,
+                                onSelected: _controller.setBackgroundRemoved,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -344,11 +378,10 @@ class _PhotoEditorViewState extends State<PhotoEditorView> {
                         ),
                       ],
                       const SizedBox(height: 16),
-
-                      // Primary Action Button
                       GradientButton(
                         label: 'Lanjut ke Hasil & Simpan',
                         icon: Icons.check_circle_outline_rounded,
+                        isLoading: reapplying,
                         onPressed: _controller.generatePreviewResult,
                       ),
                     ],
@@ -428,83 +461,26 @@ class _ColorDotSwatch extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.assetPath,
   });
 
   final Color color;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? assetPath;
 
   @override
   Widget build(BuildContext context) {
-    final isLight = color.computeLuminance() > 0.85;
+    final isLight = assetPath == null && color.computeLuminance() > 0.85;
     return GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 34,
-            height: 34,
-            padding: const EdgeInsets.all(2.5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: selected ? AppColors.purple : AppColors.border,
-                width: selected ? 2 : 1,
-              ),
-            ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                border: isLight ? Border.all(color: AppColors.border) : null,
-              ),
-              child: selected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 16,
-                      color: isLight ? AppColors.purple : AppColors.white,
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? AppColors.purple : AppColors.slate,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ImageThumbnailChip extends StatelessWidget {
-  const _ImageThumbnailChip({
-    required this.template,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CustomBackgroundImage template;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
+            width: 38,
+            height: 38,
             padding: const EdgeInsets.all(2.5),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -514,14 +490,37 @@ class _ImageThumbnailChip extends StatelessWidget {
               ),
             ),
             child: ClipOval(
-              child: CustomPaint(
-                painter: CustomImageBackdropPainter(template: template),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: isLight ? Border.all(color: AppColors.slate) : null,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (assetPath != null)
+                      Image.asset(assetPath!, fit: BoxFit.cover),
+                    if (selected)
+                      Container(
+                        color: assetPath != null
+                            ? AppColors.ink.withValues(alpha: 0.32)
+                            : Colors.transparent,
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: isLight ? AppColors.purple : AppColors.white,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(height: 3),
           Text(
-            'Gambar',
+            label,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -560,7 +559,7 @@ class _MiniSlider extends StatelessWidget {
         Icon(icon, size: 17, color: AppColors.purple),
         const SizedBox(width: 6),
         SizedBox(
-          width: 52,
+          width: 66,
           child: Text(
             label,
             style: const TextStyle(

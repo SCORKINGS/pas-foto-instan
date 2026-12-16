@@ -1,35 +1,50 @@
-# pas-foto-instan
+# Pas Foto Instan (Kelompok 6)
 
-Project UAS Pemrograman Mobile Kelompok 6 — Aplikasi Pas Foto Instan berbasis Flutter, Google ML Kit Selfie Segmentation, dan REST API.
+Aplikasi Android untuk membuat pas foto otomatis (pengguna individu) berbasis **Flutter (GetX MVC)**, **Google ML Kit Selfie Segmentation**, dan **REST API Node.js + Express + MySQL**.
 
-## Struktur Modul Mobile
+## Anggota Kelompok 6
+- **M. Najwan Fahraya Ramdhiya** — Google ML Kit Selfie Segmentation & Photo Processing Engine
+- **Nurus Shofa** — Flutter UI & User Experience
+- **Muhammad Hanif** — Backend REST API & MySQL
 
-Proyek Flutter berada di folder `mobile/` dengan arsitektur MVC + GetX:
+## Struktur Proyek
 
-- `mobile/lib/app/models/`: model opsi warna (`red`, `blue`, `white`), hasil segmentasi, hasil pemrosesan JPG, dan exception.
-- `mobile/lib/app/services/`: `SelfieSegmentationService` (ML Kit `SegmenterMode.single`) dan `PhotoProcessingService` (alpha blending di isolate & ekspor JPG).
-- `mobile/lib/app/controllers/`: `PhotoProcessingController` (GetX).
-- `mobile/lib/app/bindings/`: `PhotoProcessingBinding`.
-- `mobile/lib/app/views/`: `PhotoTestView` (Developer Preview).
-- `mobile/lib/app/utils/`: `ImageUtils`.
-- `docs/ML-PHOTO-SERVICE.md`: dokumentasi teknis dan kontrak integrasi UI / REST API.
+```text
+pas-foto-instan/
+├── android/          # Konfigurasi Android (com.kelompok6.pasfoto, compileSdk 36)
+├── backend/          # REST API Node.js + Express + MySQL (CRUD foto)
+├── docs/             # Dokumentasi API, database, backend setup, dan ML service
+├── lib/app/          # Aplikasi Flutter (bindings, controllers, core, data, models, services, utils, views, widgets)
+└── test/             # Unit test ML compositing, HTTP API client, dan widget test
+```
 
-## Cara Menjalankan
-
-Pastikan Flutter SDK, Android SDK (`compileSdk 36`, `minSdk 23`), dan Java 17/21 (Android Studio JBR) tersedia.
+## Menjalankan Aplikasi Flutter
 
 ```powershell
-cd mobile
 flutter pub get
 flutter analyze
 flutter test
 flutter build apk --debug
 ```
 
-Untuk menguji segmentasi Google ML Kit secara langsung, hubungkan perangkat Android fisik (USB Debugging aktif) dan jalankan:
-
+Untuk menjalankan di perangkat Android fisik / emulator:
 ```powershell
-cd mobile
 flutter devices
 flutter run
 ```
+
+## Menjalankan Backend REST API
+
+Lihat panduan lengkap di [docs/BACKEND-SETUP.md](docs/BACKEND-SETUP.md), [docs/API-DOCUMENTATION.md](docs/API-DOCUMENTATION.md), dan [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md).
+
+```powershell
+cd backend
+npm ci
+copy .env.example .env   # isi kredensial MySQL lokal
+npm run migrate
+npm start
+```
+
+Di aplikasi Flutter (tab **Profil & Preferensi** -> **Koneksi Backend REST API**):
+- Android Emulator: `http://10.0.2.2:3000`
+- Perangkat fisik (LAN yang sama): `http://<IP-LAN-komputer>:3000`

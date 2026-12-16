@@ -24,7 +24,7 @@ cp .env.example .env      # Windows: copy .env.example .env
 ## 3. Database
 Pastikan MySQL berjalan dan user di `.env` punya hak membuat database, lalu:
 ```bash
-npm run migrate    # membuat database + tabel registrants & photos
+npm run migrate    # membuat database + tabel photos
 ```
 (Alternatif: jalankan `database/migrations/001_create_tables.sql` lewat phpMyAdmin/MySQL Workbench pada database kosong.)
 
@@ -36,5 +36,5 @@ Cek: `GET http://localhost:3000/api/v1/health`.
 Jika Windows Firewall aktif dan Flutter dijalankan di HP fisik, izinkan port 3000.
 
 ## 5. Pengujian
-- Otomatis: `npm test` (14 test; memakai database `pas_foto_instan_test` dan folder storage sementara, jadi data development aman. User DB perlu hak pada database tersebut, atau set `TEST_DB_NAME`).
+- Otomatis: `npm test` (8 test; memakai database `pas_foto_instan_test` dan folder storage sementara, jadi data development aman. User DB perlu hak pada database tersebut, atau set `TEST_DB_NAME`).
 - Manual: import `docs/PasFotoInstan.postman_collection.json` ke Postman. Pada request upload, pilih file JPG pada field `photo`. Jalankan berurutan dari atas; ID tersimpan otomatis ke variabel koleksi.

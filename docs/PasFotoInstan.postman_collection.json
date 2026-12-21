@@ -2,16 +2,12 @@
   "info": {
     "name": "Pas Foto Instan API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Pada request yang memiliki field \"photo\", pilih file JPG secara manual. Jalankan berurutan dari atas."
+    "description": "Pada request yang memiliki field \"photo\", pilih file JPG secara manual. Jalankan berurutan dari atas. Pastikan backend berjalan (npm start di folder backend) dan variabel baseUrl = http://localhost:3000/api/v1."
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:3000/api/v1"
-    },
-    {
-      "key": "registrantId",
-      "value": ""
     },
     {
       "key": "photoId",
@@ -52,191 +48,6 @@
       ]
     },
     {
-      "name": "Registrants",
-      "item": [
-        {
-          "name": "Create registrant",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Budi Santoso\",\n  \"phone\": \"081234567890\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/registrants",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('registrantId', pm.response.json().data.id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List registrants",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/registrants",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get registrant",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants",
-                "{{registrantId}}"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update registrant",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Budi Santoso S.\",\n  \"phone\": \"081234567890\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants",
-                "{{registrantId}}"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Create registrant - validasi gagal (422)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"081234567890\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/registrants",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
       "name": "Photos",
       "item": [
         {
@@ -265,23 +76,23 @@
                 {
                   "key": "width",
                   "value": "300",
-                  "type": "text"
+                  "type": "text",
+                  "disabled": true
                 },
                 {
                   "key": "height",
                   "value": "400",
-                  "type": "text"
+                  "type": "text",
+                  "disabled": true
                 }
               ]
             },
             "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}/photos",
+              "raw": "{{baseUrl}}/photos",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "registrants",
-                "{{registrantId}}",
                 "photos"
               ]
             }
@@ -293,25 +104,23 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 201', () => pm.response.to.have.status(201));",
-                  "const d = pm.response.json().data; pm.collectionVariables.set('photoId', d.id); pm.collectionVariables.set('photoUrl', d.photo_url);"
+                  "if (pm.response.code === 201) { const d = pm.response.json().data; pm.collectionVariables.set('photoId', d.id); pm.collectionVariables.set('photoUrl', d.photo_url); }"
                 ]
               }
             }
           ]
         },
         {
-          "name": "List photos of registrant",
+          "name": "List photos",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}/photos",
+              "raw": "{{baseUrl}}/photos",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "registrants",
-                "{{registrantId}}",
                 "photos"
               ]
             }
@@ -456,7 +265,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('photoUrl', pm.response.json().data.photo_url);"
+                  "if (pm.response.code === 200) { pm.collectionVariables.set('photoUrl', pm.response.json().data.photo_url); }"
                 ]
               }
             }
@@ -521,13 +330,11 @@
               ]
             },
             "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}/photos",
+              "raw": "{{baseUrl}}/photos",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "registrants",
-                "{{registrantId}}",
                 "photos"
               ]
             }
@@ -565,13 +372,11 @@
               ]
             },
             "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}/photos",
+              "raw": "{{baseUrl}}/photos",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "registrants",
-                "{{registrantId}}",
                 "photos"
               ]
             }
@@ -583,34 +388,6 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Registrant tidak ditemukan -> 404",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/registrants/999999",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants",
-                "999999"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
                 ]
               }
             }
@@ -667,39 +444,6 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Cleanup",
-      "item": [
-        {
-          "name": "Delete registrant (beserta foto)",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/registrants/{{registrantId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "registrants",
-                "{{registrantId}}"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
